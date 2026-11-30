@@ -221,3 +221,18 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- Project-specific additions ---
+# macOS
+.DS_Store
+
+# Local MySQL data, uploads and dumps (schema .sql files under db/ stay tracked)
+mysql-data/
+uploads/
+backups/
+*.dump
+*.sql.gz
+
+# Real environment settings (use .env.example as the template)
+.env.*
+!.env.example

@@ -1,4 +1,4 @@
-# Day 0 scaffold: MySQL only. App and mock Salesforce services are added as they are built.
+# MySQL only for now. App and mock Salesforce services are added as they are built.
 services:
   mysql:
     image: mysql:8.4
@@ -6,10 +6,17 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-otd_core}
+      DB_APP_USER: ${DB_APP_USER:?Set DB_APP_USER in .env}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?Set DB_APP_PASSWORD in .env}
+      DB_SYNC_USER: ${DB_SYNC_USER:?Set DB_SYNC_USER in .env}
+      DB_SYNC_PASSWORD: ${DB_SYNC_PASSWORD:?Set DB_SYNC_PASSWORD in .env}
+      DB_VAULT_USER: ${DB_VAULT_USER:?Set DB_VAULT_USER in .env}
+      DB_VAULT_PASSWORD: ${DB_VAULT_PASSWORD:?Set DB_VAULT_PASSWORD in .env}
     ports:
       - "127.0.0.1:3307:3306"
     volumes:
       - mysql-data:/var/lib/mysql
+      - ./db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
       interval: 10s

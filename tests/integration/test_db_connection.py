@@ -5,7 +5,7 @@ import pytest
 
 pytest.importorskip("pymysql")
 from otd.config import ConfigError, Settings  # noqa: E402
-from otd.db import check_database  # noqa: E402
+from otd.db import DbStatus, check_database, diagnose_database  # noqa: E402
 
 pytestmark = pytest.mark.integration
 
@@ -29,7 +29,13 @@ def test_vault_role_can_connect_to_mysql():
     assert check_database(_settings(), role="vault") is True
 
 
-def test_bad_credentials_return_false_instead_of_raising():
+def test_wrong_password_is_reported_as_access_denied():
     _settings()  # skips when the environment is not configured
     bad = Settings.from_env({**os.environ, "DB_APP_PASSWORD": "definitely-wrong"})
-    assert check_database(bad, role="app") is False
+    assert diagnose_database(bad, role="app") == DbStatus(ok=False, reason="access_denied")
+
+
+def test_closed_port_is_reported_as_unreachable():
+    _settings()
+    down = Settings.from_env({**os.environ, "MYSQL_PORT": "1"})
+    assert diagnose_database(down, role="app").reason == "unreachable"

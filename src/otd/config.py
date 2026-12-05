@@ -17,6 +17,7 @@ _REQUIRED = (
 )
 _SECRETS = ("DB_APP_PASSWORD", "DB_SYNC_PASSWORD", "DB_VAULT_PASSWORD", "APP_SECRET")
 _DB_ROLES = ("app", "sync", "vault")
+VAULT_DATABASE = "otd_vault"  # restricted schema, reachable only by the vault role
 
 
 class ConfigError(ValueError):
@@ -107,5 +108,5 @@ class Settings:
             "port": self.mysql_port,
             "user": self._db_users[role],
             "password": self._db_passwords[role],
-            "database": self.mysql_database,
+            "database": VAULT_DATABASE if role == "vault" else self.mysql_database,
         }

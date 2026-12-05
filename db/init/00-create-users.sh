@@ -11,6 +11,10 @@ CREATE USER IF NOT EXISTS '${DB_APP_USER}'@'%'   IDENTIFIED BY '${DB_APP_PASSWOR
 CREATE USER IF NOT EXISTS '${DB_SYNC_USER}'@'%'  IDENTIFIED BY '${DB_SYNC_PASSWORD}';
 CREATE USER IF NOT EXISTS '${DB_VAULT_USER}'@'%' IDENTIFIED BY '${DB_VAULT_PASSWORD}';
 
+-- App and sync users may read the core schema; table-level grants refine this in slice 4.
+GRANT SELECT ON ${MYSQL_DATABASE}.* TO '${DB_APP_USER}'@'%';
+GRANT SELECT ON ${MYSQL_DATABASE}.* TO '${DB_SYNC_USER}'@'%';
+
 -- Only the vault user can reach the restricted vault schema.
 GRANT ALL PRIVILEGES ON otd_vault.* TO '${DB_VAULT_USER}'@'%';
 FLUSH PRIVILEGES;

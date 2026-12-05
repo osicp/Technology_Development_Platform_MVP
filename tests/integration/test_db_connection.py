@@ -21,6 +21,10 @@ def test_app_role_can_connect_to_mysql():
     assert check_database(_settings(), role="app") is True
 
 
+def test_sync_role_can_connect_to_mysql():
+    assert check_database(_settings(), role="sync") is True
+
+
 def test_vault_role_can_connect_to_mysql():
     assert check_database(_settings(), role="vault") is True
 

@@ -85,6 +85,9 @@ def test_db_params_per_role():
         "password": "s3cret-app", "database": "otd_core",
     }
     assert s.db_params("vault")["user"] == "otd_vault"
+    # Schema isolation: only the vault role points at the restricted vault schema.
+    assert s.db_params("vault")["database"] == "otd_vault"
+    assert s.db_params("sync")["database"] == "otd_core"
     with pytest.raises(ConfigError):
         s.db_params("root")
 

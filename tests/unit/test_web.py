@@ -33,7 +33,9 @@ class FakeRepo:
         self.export_calls = []
         self.result = SubmissionResult(status=ACCEPTED, tracking_code="2099-ENGR-0001", matter_uuid="m")
         self.matters = [{"matter_uuid": MID, "tracking_code": "2099-ENGR-0042", "title": "Synthetic water sensor",
-                         "lifecycle_state": "concept_submitted", "export_status": "unknown"}]
+                         "lifecycle_state": "concept_submitted", "export_status": "unknown",
+                         "card": {"stage": "Staff Review", "waiting_on": "Staff review (BD)",
+                                  "last_action": "Last action: BD staff, 2 days ago", "attention": 2}}]
         self.queue = [{"deliverable_id": DID, "title": "Queue draft title", "team": "bd",
                        "review_status": "awaiting_lead", "returned_for_revision": 0, "idle_days": 3,
                        "matter_uuid": MID, "tracking_code": "2099-ENGR-0042"}]
@@ -45,10 +47,13 @@ class FakeRepo:
             "deliverables": [{
                 "deliverable_id": DID, "team": "bd", "kind": "commercial_summary", "title": "Draft summary title",
                 "body": "Draft body text", "review_status": "awaiting_student", "returned_for_revision": 0,
+                "last_actor_role": "bd_student", "idle_days": 2,
                 "badge": "[AI-Generated Draft] [Unverified]", "blocked_reasons": ["not_approved", "export_unverified"],
                 "decisions": [{"from_status": "awaiting_lead", "to_status": "awaiting_student",
                                "action_type": "deliverable_returned", "reviewer_role": "bd_lead",
                                "reviewer": "Synthetic bd_lead", "note": "Cite the source document."}]}],
+            "submission": {"irb_status": "not_started", "mta_dua_needed": "no", "export_control_declared": "unknown"},
+            "created_idle_days": 4,
             "audit": [{"action_type": "deliverable_created", "actor": "Synthetic bd_student",
                        "field_changed": None, "old_value_masked": None, "new_value_masked": None}]}
 
@@ -430,3 +435,66 @@ def test_home_for_pi_has_no_review_queue_count(make_client):
 def test_home_for_it_support_shows_no_matter_counts(make_client):
     body = make_client("it_support").get("/").text
     assert "Matters you can see" not in body and "Waiting for your review" not in body
+
+
+# ---- slice 7: status cards, matter progress, checklist, upload mock-up ------------------------
+def test_matter_list_shows_a_status_card_per_matter(make_client):
+    body = make_client("pi").get("/matters").text
+    for text in ("Staff Review", "Waiting on: Staff review (BD)", "Last action: BD staff, 2 days ago",
+                 "Needs attention: 2"):
+        assert text in body, text
+
+
+def test_matter_list_tolerates_rows_without_a_card(make_client, repo):
+    del repo.matters[0]["card"]
+    assert make_client("pi").get("/matters").status_code == 200
+
+
+def test_matter_page_header_shows_last_action_with_a_role_label(make_client):
+    assert "Last action: BD staff, 2 days ago" in detail_page(make_client, "pi").text
+
+
+def test_matter_page_has_a_matter_level_progress_bar(make_client):
+    body = detail_page(make_client, "pi").text
+    assert "Where this matter stands" in body
+    for label in ("Concept Submitted", "AI Draft", "Staff Review", "Lead Review", "Commercialization Specialist",
+                  "IP Lawyer", "PI", "Campaign Ready"):
+        assert label in body, label
+
+
+def test_matter_page_lists_required_items_with_their_status(make_client):
+    body = detail_page(make_client, "pi").text
+    assert "Required items" in body
+    for item in ("Concept submitted", "IRB status", "MTA/DUA", "Export-control declaration", "Disclosure status",
+                 "Export status", "Wellspring ID", "Deliverables approved", "Awaiting PI sign-off"):
+        assert item in body, item
+    assert "Not started" in body and "Not provided" in body and "Pending Wellspring API Sync" in body
+
+
+def test_attention_items_are_marked_for_the_reader(make_client):
+    body = detail_page(make_client, "pi").text
+    assert 'class="state attention"' in body and 'class="state ok"' in body
+
+
+def test_documents_section_is_a_labeled_mock_up_that_stores_nothing(make_client):
+    body = detail_page(make_client, "bd_lead").text
+    assert "Documents" in body and "Prototype mock-up" in body and "nothing is uploaded or stored" in body
+    for slot in ("Invention disclosure form", "IRB approval letter", "MTA/DUA agreement", "Export-control form",
+                 "Supporting data or Excel workbook"):
+        assert slot in body, slot
+    assert body.count("Not uploaded") >= 5
+    assert "Drop file here or choose" in body and 'type="file"' in body
+    assert "multipart/form-data" not in body  # no upload route exists; the file never leaves the browser
+
+
+def test_upload_mock_script_is_served_from_our_own_origin(make_client):
+    body = detail_page(make_client, "pi").text
+    assert '<script src="/static/upload-mock.js"' in body
+    r = make_client().get("/static/upload-mock.js")
+    assert r.status_code == 200 and "javascript" in r.headers["content-type"]
+    assert "innerHTML" not in r.text  # file names are written with textContent only
+
+
+def test_documents_mock_is_visible_to_every_role_that_can_open_the_matter(make_client):
+    for role in ("pi", "bd_student", "ip_lawyer", "leadership"):
+        assert "Prototype mock-up" in detail_page(make_client, role).text, role

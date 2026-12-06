@@ -278,3 +278,35 @@ def test_export_status_rules_are_enforced(conn_factory):
         assert code_of(lambda: set_export_status(app, user("ip_lawyer"), mid, bad)) == "invalid", bad
     assert code_of(lambda: set_export_status(app, user("ip_lawyer"), "no-such-matter", "clear")) == "not_found"
     assert export_of(app, mid) == "unknown"
+
+
+# ---- slice 7: status cards and checklist data -------------------------------------------------
+def test_matter_rows_carry_a_status_card_and_details_carry_submission_data(conn_factory):
+    from otd.intake import ConceptUser, process_submission
+    from tests.unit.test_intake import good_form
+    from .test_schema import PI_ID, YEAR
+    app = conn_factory("app")
+    pi = ConceptUser(user_id=PI_ID, college_code="ENGR", email="pi@example.invalid")
+    result = process_submission(app, pi, good_form(irb_status="not_started"), year=YEAR)
+    mid = result.matter_uuid
+    card = next(m for m in matters_for(app, user("pi")) if m["matter_uuid"] == mid)["card"]
+    assert card["stage"] == "Concept received" and card["last_action"].startswith("Last action: PI")
+    did = draft(app, mid)
+    apply_decision(app, user("bd_student"), did, "approve")
+    card = next(m for m in matters_for(app, user("bd_lead")) if m["matter_uuid"] == mid)["card"]
+    assert card["stage"] == "Lead Review" and card["waiting_on"] == "Lead review (BD Lead)"
+    assert card["last_action"] == "Last action: BD staff, today" and card["attention"] >= 1
+    detail = matter_detail(app, user("bd_lead"), mid)
+    assert detail["submission"]["irb_status"] == "not_started"
+    item = detail["deliverables"][0]
+    assert item["last_actor_role"] == "bd_student" and item["idle_days"] == 0
+    assert isinstance(detail["created_idle_days"], int)
+
+
+def test_matter_without_a_submission_still_loads(conn_factory):
+    app = conn_factory("app")
+    mid, _ = new_matter(app)
+    detail = matter_detail(app, user("bd_lead"), mid)
+    assert detail["submission"] is None
+    card = next(m for m in matters_for(app, user("bd_lead")) if m["matter_uuid"] == mid)["card"]
+    assert card["stage"] == "Concept received"

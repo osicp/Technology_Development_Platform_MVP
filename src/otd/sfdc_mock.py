@@ -50,8 +50,12 @@ def load_data(path):
 
 def set_wellspring(path: str, tracking_code: str, wellspring_id: str) -> None:
     """Simulate Dana entering a Wellspring ID in the real systems (edits only the mock's own data file)."""
-    if not _TRACKING_RE.fullmatch(tracking_code or "") or not _WELLSPRING_RE.fullmatch(wellspring_id or ""):
-        raise ValueError("invalid tracking code or Wellspring ID")
+    if not _TRACKING_RE.fullmatch(tracking_code or ""):
+        raise ValueError("The tracking code must look like 2026-ENGR-0001: year, college code, then a "
+                         "4-digit number (for example 0004, not 004).")
+    if not _WELLSPRING_RE.fullmatch(wellspring_id or ""):
+        raise ValueError("The Wellspring ID must be 5 to 40 capital letters, digits or hyphens, "
+                         "for example WS-2026-0001.")
     data = load_data(path)
     rows = data.setdefault("disclosures", [])
     for row in rows:
@@ -128,7 +132,11 @@ def main(argv=None) -> int:
     setter.add_argument("--data", default=os.environ.get("SFDC_MOCK_DATA", DEFAULT_PATH))
     args = parser.parse_args(argv)
     if args.cmd == "set-wellspring":
-        set_wellspring(args.data, args.tracking_code, args.wellspring_id)
+        try:
+            set_wellspring(args.data, args.tracking_code, args.wellspring_id)
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 2
         print(f"Mock Salesforce now lists {args.wellspring_id} for {args.tracking_code}")
         return 0
     token = os.environ.get("SFDC_MOCK_TOKEN", "mock-token")

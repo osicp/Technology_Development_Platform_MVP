@@ -146,3 +146,18 @@ def test_attention_count_counts_only_attention_items():
                       [d("awaiting_pi")])
     assert attention_count(items) == 3  # IRB, MTA/DUA, awaiting PI
     assert attention_count([]) == 0
+
+
+def test_card_lists_only_what_the_pi_can_act_on_in_short_lines():
+    from otd.status import build_card
+    info = {**INFO}
+    sub = {"irb_status": "not_started", "mta_dua_needed": "unknown", "export_control_declared": "no"}
+    card = build_card(info, sub, [d("awaiting_pi"), d("awaiting_pi")], 0)
+    assert card["needs"] == ["IRB status: Not started", "MTA/DUA: Not provided", "2 awaiting your sign-off"]
+
+
+def test_needs_exclude_items_only_otd_can_resolve():
+    from otd.status import build_card
+    post = {**INFO, "disclosure_declared": "post_disclosure"}   # verification is OTD's job, not the PI's
+    card = build_card(post, SUB, [d("awaiting_lead")], 0)
+    assert card["needs"] == [] and card["attention"] == 1

@@ -35,7 +35,8 @@ class FakeRepo:
         self.matters = [{"matter_uuid": MID, "tracking_code": "2099-ENGR-0042", "title": "Synthetic water sensor",
                          "lifecycle_state": "concept_submitted", "export_status": "unknown",
                          "card": {"stage": "Staff Review", "waiting_on": "Staff review (BD)",
-                                  "last_action": "Last action: BD staff, 2 days ago", "attention": 2}}]
+                                  "last_action": "Last action: BD staff, 2 days ago", "attention": 2,
+                                  "needs": ["IRB status: Not started", "1 awaiting your sign-off"]}}]
         self.queue = [{"deliverable_id": DID, "title": "Queue draft title", "team": "bd",
                        "review_status": "awaiting_lead", "returned_for_revision": 0, "idle_days": 3,
                        "matter_uuid": MID, "tracking_code": "2099-ENGR-0042"}]
@@ -421,10 +422,10 @@ def test_returned_deliverables_are_visibly_flagged(make_client, repo):
     assert "[Returned for Revision]" in detail_page(make_client, "bd_lead").text
 
 
-def test_home_shows_counts_and_shortcuts_for_the_role(make_client):
+def test_home_shows_counts_for_the_role_and_no_shortcuts_table(make_client):
     body = make_client("bd_lead").get("/").text
     assert "Waiting for your review: 1" in body and "Matters you can see: 1" in body
-    assert 'href="/queue"' in body and 'href="/matters"' in body
+    assert "Shortcuts" not in body
 
 
 def test_home_for_pi_has_no_review_queue_count(make_client):
@@ -498,3 +499,75 @@ def test_upload_mock_script_is_served_from_our_own_origin(make_client):
 def test_documents_mock_is_visible_to_every_role_that_can_open_the_matter(make_client):
     for role in ("pi", "bd_student", "ip_lawyer", "leadership"):
         assert "Prototype mock-up" in detail_page(make_client, role).text, role
+
+
+# ---- slice 8: PI "Needs from you", red intake warning, three-column matter page -----------------
+def test_pi_home_has_a_brief_needs_from_you_list_linking_to_the_matter(make_client):
+    body = make_client("pi").get("/").text
+    assert "Needs from you" in body
+    assert "2099-ENGR-0042" in body and "IRB status: Not started" in body and "1 awaiting your sign-off" in body
+    assert f'href="/matters/{MID}"' in body
+
+
+def test_pi_needs_list_is_capped_and_says_how_many_more(make_client, repo):
+    repo.matters = [{**repo.matters[0], "matter_uuid": f"{i}" * 8 + "-1111-4111-8111-111111111111",
+                     "tracking_code": f"2099-ENGR-00{i}0",
+                     "card": {**repo.matters[0]["card"], "needs": ["a: x", "b: y", "c: z"]}} for i in (1, 2, 3)]
+    body = make_client("pi").get("/").text
+    assert body.count("2099-ENGR-00") == 5 and "+4 more" in body
+
+
+def test_pi_with_nothing_outstanding_sees_a_short_all_clear(make_client, repo):
+    repo.matters[0]["card"]["needs"] = []
+    body = make_client("pi").get("/").text
+    assert "Nothing needs your attention" in body and "IRB status" not in body
+
+
+def test_needs_from_you_is_only_for_the_pi(make_client):
+    for role in ("bd_lead", "ip_lawyer", "it_support", "leadership"):
+        assert "Needs from you" not in make_client(role).get("/").text, role
+
+
+def test_intake_sensitive_data_warning_is_red(make_client):
+    body = make_client("pi").get("/intake").text
+    assert 'class="banner err">Do not enter Social Security' in body
+    assert 'class="banner warn"><strong>Warning:</strong>' in body  # the disclosure warning stays amber
+
+
+def _columns(body):
+    left, rest = body.split('class="matter-left"', 1)[1].split('class="matter-main"', 1)
+    main, right = rest.split('class="matter-right"', 1)
+    return left, main, right
+
+
+def test_matter_page_has_left_main_and_right_columns_in_that_order(make_client):
+    body = detail_page(make_client, "bd_lead").text
+    assert body.index('class="matter-left"') < body.index('class="matter-main"') < body.index('class="matter-right"')
+
+
+def test_left_column_has_only_the_matter_card_and_progress_bar(make_client):
+    left, _, _ = _columns(detail_page(make_client, "bd_lead").text)
+    assert "2099-ENGR-0042" in left and "Where this matter stands" in left
+    for other in ("Audit trail", "Required items", "Documents", "Draft summary title", "Add a draft"):
+        assert other not in left, other
+
+
+def test_right_column_has_only_the_audit_trail(make_client):
+    _, _, right = _columns(detail_page(make_client, "bd_lead").text)
+    assert "Audit trail" in right and "deliverable_created" in right
+    for other in ("Required items", "Where this matter stands", "Documents", "Draft summary title"):
+        assert other not in right, other
+
+
+def test_main_column_has_everything_else(make_client):
+    _, main, _ = _columns(detail_page(make_client, "bd_student").text)
+    for text in ("Required items", "Draft summary title", "Documents", "Add a draft deliverable"):
+        assert text in main, text
+    for other in ("Audit trail", "Where this matter stands"):
+        assert other not in main, other
+
+
+def test_three_column_layout_applies_to_every_role_that_opens_a_matter(make_client):
+    for role in ("pi", "ip_lawyer", "leadership"):
+        body = detail_page(make_client, role).text
+        assert 'class="matter-left"' in body and 'class="matter-right"' in body, role

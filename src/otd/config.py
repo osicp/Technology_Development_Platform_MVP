@@ -17,6 +17,7 @@ _REQUIRED = (
 )
 _SECRETS = ("DB_APP_PASSWORD", "DB_SYNC_PASSWORD", "DB_VAULT_PASSWORD", "APP_SECRET")
 _DB_ROLES = ("app", "sync", "vault")
+_ALL_ROLES = _DB_ROLES + ("admin",)  # "admin" = MySQL root, used only for schema migrations
 VAULT_DATABASE = "otd_vault"  # restricted schema, reachable only by the vault role
 
 
@@ -61,7 +62,7 @@ class Settings:
         missing = [n for n in _REQUIRED if not env.get(n)]
         if missing:
             raise ConfigError("Missing required settings: " + ", ".join(missing))
-        placeholders = [n for n in _SECRETS if env.get(n) == PLACEHOLDER]
+        placeholders = [n for n in _SECRETS + ("MYSQL_ROOT_PASSWORD",) if env.get(n) == PLACEHOLDER]
         if placeholders:
             raise ConfigError("Replace placeholder values for: " + ", ".join(placeholders))
 
@@ -83,8 +84,11 @@ class Settings:
             ai_attestation_verified=env.get("AI_ATTESTATION_VERIFIED", "false").lower() == "true",
             ai_model=env.get("AI_MODEL", ""),
             sfdc_mock_url=env.get("SFDC_MOCK_URL", "http://localhost:8081"),
-            _db_users={r: env[f"DB_{r.upper()}_USER"] for r in _DB_ROLES},
-            _db_passwords={r: env[f"DB_{r.upper()}_PASSWORD"] for r in _DB_ROLES},
+            _db_users={**{r: env[f"DB_{r.upper()}_USER"] for r in _DB_ROLES}, "admin": "root"},
+            _db_passwords={
+                **{r: env[f"DB_{r.upper()}_PASSWORD"] for r in _DB_ROLES},
+                "admin": env.get("MYSQL_ROOT_PASSWORD", ""),
+            },
             _app_secret=env["APP_SECRET"],
             _ai_api_key=env.get("AI_API_KEY", ""),
         )
@@ -101,8 +105,10 @@ class Settings:
         return self._ai_api_key
 
     def db_params(self, role: str) -> dict:
-        if role not in _DB_ROLES:
-            raise ConfigError(f"Unknown database role {role!r}; expected one of {_DB_ROLES}")
+        if role not in _ALL_ROLES:
+            raise ConfigError(f"Unknown database role {role!r}; expected one of {_ALL_ROLES}")
+        if role == "admin" and not self._db_passwords["admin"]:
+            raise ConfigError("MYSQL_ROOT_PASSWORD is required for the admin (migration) role")
         return {
             "host": self.mysql_host,
             "port": self.mysql_port,

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Salesforce sync{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Salesforce sync</h1>
+  <p class="muted">One-way and read-only: the platform only reads from Salesforce (GET). It never writes back.
+    Records containing Level 1 data are discarded and flagged by Salesforce record ID.</p>
+  {% if message %}<div class="banner warn" role="status">{{ message }}</div>{% endif %}
+  {% if not status.enabled %}<div class="banner err">Salesforce sync is not configured: no read-only credential is set.</div>{% endif %}
+  <table class="facts">
+    <tbody>
+      <tr><th scope="row">Last run</th><td>{% if status.last_run %}{{ status.last_run.started_at }} ({{ status.last_run.trigger_type }}){% else %}No sync has run yet{% endif %}</td></tr>
+      {% if status.last_run %}
+      <tr><th scope="row">Result</th><td>{{ status.last_run.status|capitalize }}{% if last_reason %} — {{ last_reason }}{% endif %}</td></tr>
+      <tr><th scope="row">Matters updated</th><td>{{ status.last_run.matters_updated }}</td></tr>
+      {% endif %}
+      <tr><th scope="row">Contacts cached</th><td>{{ status.contacts_cached }}</td></tr>
+      <tr><th scope="row">Calls today</th><td>{{ status.calls_today }} of {{ status.budget }}</td></tr>
+    </tbody>
+  </table>
+  {% if can_refresh %}
+  <form method="post" action="/sync/refresh">
+    <p><button type="submit">Refresh now</button>
+      <span class="muted">Manual refreshes are limited to one every 2 minutes. The hourly run does not need a click.</span></p>
+  </form>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Open flags</h2>
+  {% if flags %}
+  <table>
+    <thead><tr><th>Salesforce record ID</th><th>Type</th><th>What happened</th><th>First seen</th></tr></thead>
+    <tbody>{% for f in flags %}
+      <tr><td>{{ f.sf_id }}</td><td>{{ f.object_type|capitalize }}</td><td>{{ f.reason_text }}</td><td>{{ f.first_seen_at }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% else %}<p class="muted">No open flags.</p>{% endif %}
+</div>
+{% endblock %}

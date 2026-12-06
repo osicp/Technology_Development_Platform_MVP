@@ -19,6 +19,7 @@ from otd.rbac import PATH_PERMISSIONS, can, nav_for
 from otd.review import WorkflowError, available_actions, progress, waiting_on
 from otd.repo import MySqlRepo
 from otd.session import sign, verify
+from otd.sync import reason_text
 from otd.status import checklist, matter_progress, summarize
 
 COOKIE = "otd_session"
@@ -28,9 +29,10 @@ SECTION_NOTES = {
     "/holds": ("Export holds", "Export-control holds are built in a later slice."),
     "/triage": ("Blind triage", "The triage ticket list is built in a later slice."),
     "/dashboard": ("Dashboard", "The status dashboard is built in a later slice."),
-    "/sync": ("Salesforce sync", "The read-only Salesforce sync is built in a later slice."),
 }
 MAX_NEEDS = 5
+REASON_CODES = ("budget_exhausted", "already_running", "not_configured", "unauthorized", "http_error", "unreachable",
+                "bad_reply", "too_many_pages", "db_error")
 UUID_RE = re.compile(r"[0-9a-fA-F-]{36}")
 ACTIONS = ("approve", "return", "resubmit")
 ERROR_STATUS = {"forbidden": 403, "not_owner": 403, "not_found": 404, "note_required": 422, "note_too_long": 422,
@@ -289,6 +291,41 @@ def create_app(settings: Settings, db_check: Optional[Callable[[], bool]] = None
             return early
         rows = await run_in_threadpool(repo.get_queue, user)
         return page(user, "queue.html", path="/queue", rows=rows)
+
+    SYNC_RESULTS = {"ok": "Sync finished. The numbers below are up to date."}
+
+    @app.get("/sync")
+    async def sync_page(request: Request):
+        user, early = await authorize(request, PATH_PERMISSIONS["/sync"])
+        if early:
+            return early
+        status = await run_in_threadpool(repo.get_sync_status, user)
+        code = request.query_params.get("r", "")
+        wait = request.query_params.get("wait", "")
+        message = ""
+        if code == "cooldown" and wait.isdigit():
+            message = f"Wait {int(wait)} seconds before refreshing again."
+        elif code in SYNC_RESULTS:
+            message = SYNC_RESULTS[code]
+        elif code and code in REASON_CODES:
+            message = reason_text(code)
+        flags = [dict(f, reason_text=reason_text(f["reason"])) for f in status["flags"]]
+        return page(user, "sync.html", path="/sync", status=status, flags=flags, message=message,
+                    last_reason=reason_text((status["last_run"] or {}).get("reason")),
+                    can_refresh=can(user.role, "sync.refresh") and status["enabled"])
+
+    @app.post("/sync/refresh")
+    async def sync_refresh(request: Request):
+        user, early = await authorize(request, "sync.refresh")
+        if early:
+            return early
+        result = await run_in_threadpool(repo.refresh_sync, user)
+        if result.status == "ok":
+            return RedirectResponse("/sync?r=ok", status_code=303)
+        url = f"/sync?r={result.reason}"
+        if result.reason == "cooldown":
+            url += f"&wait={int(result.retry_after)}"
+        return RedirectResponse(url, status_code=303)
 
     def _section(path: str):
         heading, note = SECTION_NOTES[path]

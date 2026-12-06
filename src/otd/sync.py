@@ -6,8 +6,10 @@ every run obeys the daily call budget. Error codes are short words that never ca
 """
 from __future__ import annotations
 
+import argparse
 import json
 import math
+import os
 import re
 import urllib.error
 import urllib.request
@@ -299,3 +301,93 @@ def _run_locked(conn, client, settings, trigger, now, actor_user_id) -> SyncResu
         conn.commit()
         return SyncResult("failed", "db_error", calls=client.calls)
     return SyncResult("ok", calls=client.calls, matters_updated=updated, contacts_cached=cached, flags=flag_count)
+
+
+REASON_TEXT = {
+    "level1_data": "Contained Level 1 data, so it was discarded. Fix the record in Salesforce.",
+    "malformed": "Record was incomplete or in an unexpected shape, so it was skipped.",
+    "invalid_tracking_code": "Tracking code is not in the YEAR-FACUL-ZZZZ format.",
+    "invalid_wellspring_id": "Wellspring ID is not in a valid format, so it was not applied.",
+    "duplicate_wellspring_id": "The same Wellspring ID is used by more than one record, so it was not applied.",
+    "no_matching_matter": "No matter here has that tracking code.",
+    "wellspring_conflict": "This matter already has a different Wellspring ID; it was not overwritten.",
+    "cooldown": "A manual refresh was run very recently.",
+    "budget_exhausted": "The daily Salesforce call budget is used up.",
+    "already_running": "Another sync is already running.",
+    "not_configured": "No read-only Salesforce credential is configured.",
+    "invalid_trigger": "Unknown sync trigger.",
+    "unauthorized": "Salesforce rejected the read-only credential.",
+    "http_error": "Salesforce returned an error.",
+    "unreachable": "Salesforce could not be reached.",
+    "bad_reply": "Salesforce sent a reply in an unexpected format.",
+    "too_many_pages": "Salesforce returned more pages than the safety limit allows.",
+    "db_error": "The platform could not save the results, so nothing was changed.",
+}
+
+
+def reason_text(code) -> str:
+    if not code:
+        return ""
+    return REASON_TEXT.get(code, "Unknown reason")
+
+
+def sync_status(conn, settings, now: datetime = None) -> dict:
+    """Read-only summary for the /sync page (works with the app role)."""
+    now = now or datetime.utcnow()
+    with conn.cursor() as cur:
+        cur.execute("SELECT trigger_type, status, reason, started_at, calls_made, matters_updated, contacts_cached, "
+                    "flags_raised FROM sync_run ORDER BY started_at DESC, run_id DESC LIMIT 1")
+        row = cur.fetchone()
+        last_run = None if row is None else {
+            "trigger_type": row[0], "status": row[1], "reason": row[2], "started_at": str(row[3])[:19],
+            "calls_made": row[4], "matters_updated": row[5], "contacts_cached": row[6], "flags_raised": row[7]}
+        cur.execute("SELECT COALESCE(SUM(calls_made), 0) FROM sync_run WHERE status <> 'refused' "
+                    "AND started_at >= %s AND started_at < %s", (_midnight(now), _midnight(now) + timedelta(days=1)))
+        calls_today = int(cur.fetchone()[0])
+        cur.execute("SELECT COUNT(*) FROM crm_contact")
+        contacts = int(cur.fetchone()[0])
+        cur.execute("SELECT sf_id, object_type, reason, first_seen_at FROM sync_flag WHERE resolved_at IS NULL "
+                    "ORDER BY first_seen_at DESC, flag_id DESC LIMIT 100")
+        flags = [{"sf_id": r[0], "object_type": r[1], "reason": r[2], "first_seen_at": str(r[3])[:19]}
+                 for r in cur.fetchall()]
+    return {"enabled": settings.sync_enabled, "budget": settings.sync_daily_call_budget, "calls_today": calls_today,
+            "contacts_cached": contacts, "last_run": last_run, "flags": flags}
+
+
+def refresh(settings, trigger: str, *, actor_user_id: str = None, client=None, now: datetime = None) -> SyncResult:
+    """Open the sync-role connection and run one pass. Refuses before any I/O when no credential is configured."""
+    if not settings.sync_enabled:
+        return SyncResult("refused", "not_configured")
+    from otd.db import connect  # lazy: pure-domain tests need no driver
+    client = client or SfdcClient(settings.sfdc_mock_url, settings.sfdc_api_token)
+    conn = connect(settings, "sync")
+    try:
+        return run_sync(conn, client, settings, trigger, now=now, actor_user_id=actor_user_id)
+    finally:
+        conn.close()
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}" + ("" if n == 1 else "s")
+
+
+def cli(argv=None, *, settings=None, refresh_fn=refresh, out=print) -> int:
+    """`python -m otd.sync run` performs one scheduled pass (put it in an hourly cron job)."""
+    parser = argparse.ArgumentParser(prog="otd.sync", description="Read-only Salesforce sync")
+    parser.add_argument("command", choices=["run"])
+    parser.parse_args(argv)
+    if settings is None:
+        from otd.config import Settings
+        settings = Settings.from_env(os.environ)
+    result = refresh_fn(settings, "scheduled")
+    if result.status == "ok":
+        out(f"Sync ok: {_plural(result.matters_updated, 'matter')} updated, "
+            f"{_plural(result.contacts_cached, 'contact')} cached, {_plural(result.flags, 'flag')} open, "
+            f"{result.calls} calls")
+        return 0
+    out(f"Sync {result.status}: {reason_text(result.reason)}")
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(cli())

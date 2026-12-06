@@ -1,6 +1,6 @@
 # Technology Development Platform MVP
 
-A bounded, test-driven prototype of a **work management and automation platform for a university Office of Technology Development (OTD)**. It was built for the CEN 4010 Final Project (Principles of Software Engineering, Florida Atlantic University) by one developer.
+A bounded, test-driven prototype of a **work management and automation platform for a university Office of Technology Development (OTD)**.
 
 - Repository: https://github.com/osicp/Technology_Development_Platform_MVP
 - Demo walkthrough (normal and exception paths): [`docs/demo.md`](docs/demo.md)
@@ -12,7 +12,7 @@ A bounded, test-driven prototype of a **work management and automation platform 
 
 ## 1. Purpose and problem
 
-A technology-transfer office turns faculty research concepts into licensable products. The work crosses many hands: faculty submit concepts, business development (BD) and marketing students draft market material, a commercialization specialist guides strategy, an IP lawyer decides what may be disclosed, and leadership wants objective numbers. Today that work is spread over e-mail, spreadsheets, Salesforce and a separate invention-disclosure system, so nobody can answer "where is this concept, who is it waiting on, and is it safe to send outside?" without asking around.
+A technology-transfer office turns faculty research concepts into licensable products. The work crosses many hands: faculty submit concepts, business development (BD) and marketing staff draft market material, a commercialization specialist guides strategy, an IP lawyer decides what may be disclosed, and leadership wants objective numbers. Today that work is spread over e-mail, spreadsheets, Salesforce and a separate invention-disclosure system, so nobody can answer "where is this concept, who is it waiting on, and is it safe to send outside?" without asking around.
 
 The prototype addresses three risks that appear in that workflow:
 
@@ -41,28 +41,11 @@ Every state change is written to an append-only audit log. What is *not* built i
 
 A modular monolith: one Python web process, one MySQL server, and two optional outside services that are replaced by stand-ins in this prototype.
 
-```mermaid
-flowchart LR
-    B[Browser] -->|HTTP, signed session cookie| A
+![How the platform works, from idea to campaign](docs/architecture.png)
 
-    subgraph A[FastAPI application: otd]
-        direction TB
-        RB[rbac.py: roles, permissions, paths]
-        UI[Jinja2 pages + inline SVG charts]
-        IN[intake.py + level1.py: validate and scan]
-        WF[workflow.py + review.py: review chain]
-        AI[ai.py: fail-closed AI adapter]
-        SY[sync.py: read-only CRM client]
-    end
+*Tags show build status: Partial = some parts built, Designed = documented only, Mock-up = screen with sample data.*
 
-    IN --> DB
-    WF --> DB
-    SY -->|sync role: column-level writes only| DB
-    A -->|app role: least privilege| DB[(MySQL 8.4: otd_core)]
-    V[(otd_vault: reserved, separate role)]
-    AI -.->|off unless attested and keyed| P[AI provider: Anthropic or OpenAI-compatible]
-    SY -->|GET only, bearer token| M[Mock Salesforce on :8081]
-```
+In plain terms: a researcher shares an idea, an automatic check refuses private data, students draft marketing text (an optional AI helper can offer a first draft), five people review it in order, and sending stays locked until the checks are clear. Salesforce and Wellspring are only read. Technical modules: FastAPI app (`src/otd`), MySQL 8.4 with three least-privilege users, and the mock Salesforce service on port 8081.
 
 Design decisions worth knowing before reading the code:
 

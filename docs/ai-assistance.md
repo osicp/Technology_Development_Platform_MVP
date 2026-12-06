@@ -54,6 +54,4 @@ human review chain.
 - Not validated: a live AI provider call, a live Salesforce org, performance under load, usability with real staff.
 
 ## 6. Developer notes
-
-_Add here, in your own words, anything you want a reviewer to know about how you directed the assistant, what you changed your
-mind about, and what you would do differently._
+This is an early, stripped-down version used to test core ideas, workflows, and value propositions with minimal time and risk before building the full product. I provided the ai assisstant with context and directives on how to accomplish them, but verified, tested and commited each step manually. This allowed for a fluent continuation of the project, avoiding going back for corrections or adding extra features. Nonetheless, if I could do something differently, is that I would plan the UI design in advance since this was the area that took the longest.

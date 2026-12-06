@@ -212,3 +212,17 @@ def test_anthropic_transport_still_uses_the_x_api_key_header(monkeypatch):
     monkeypatch.setattr(ai_module.urllib.request, "urlopen", fake_urlopen)
     ai_module.anthropic_transport("sk-test-key")({"model": "m"})
     assert seen["headers"]["x-api-key"] == "sk-test-key" and "authorization" not in seen["headers"]
+
+
+def test_explicit_anthropic_provider_wins_even_when_an_openai_url_is_present():
+    rec = Recorder()
+    cfg = dict(REAL, AI_PROVIDER="anthropic", AI_OPENAI_API_URL=URL)
+    generate_draft(settings(**cfg), "keyword_list", FIELDS, transport=rec)
+    assert "system" in rec.payloads[0]
+
+
+def test_explicit_openai_provider_uses_the_chat_format():
+    rec = Recorder(chat_reply("ok draft"))
+    cfg = dict(REAL, AI_PROVIDER="openai", AI_OPENAI_API_URL=URL)
+    result = generate_draft(settings(**cfg), "keyword_list", FIELDS, transport=rec)
+    assert result.body == "ok draft" and rec.payloads[0]["messages"][0]["role"] == "system"

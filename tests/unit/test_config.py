@@ -142,3 +142,47 @@ def test_ai_api_url_accepts_https_and_trims_whitespace():
 def test_ai_api_url_must_be_an_https_url(bad):
     with pytest.raises(ConfigError, match="AI_API_URL"):
         Settings.from_env(env(AI_API_URL=bad))
+
+
+# ---- slice 10b: provider selector with per-provider settings ----------------------------------
+def test_provider_defaults_to_anthropic_and_is_inferred_openai_from_a_url():
+    assert Settings.from_env(GOOD).ai_provider == "anthropic"
+    assert Settings.from_env(env(AI_API_URL="https://x.example.edu/v1/chat/completions")).ai_provider == "openai"
+
+
+def test_unknown_provider_is_rejected():
+    with pytest.raises(ConfigError, match="AI_PROVIDER"):
+        Settings.from_env(env(AI_PROVIDER="skynet"))
+
+
+def test_anthropic_provider_ignores_the_openai_block():
+    s = Settings.from_env(env(AI_MODE="real", AI_ATTESTATION_VERIFIED="true", AI_PROVIDER="anthropic",
+                              AI_ANTHROPIC_API_KEY="sk-ant-1", AI_ANTHROPIC_MODEL="claude-x",
+                              AI_OPENAI_API_KEY="sk-oa-2", AI_OPENAI_MODEL="mini",
+                              AI_OPENAI_API_URL="https://x.example.edu/v1/chat/completions"))
+    assert (s.ai_provider, s.ai_model, s.ai_api_key, s.ai_api_url) == ("anthropic", "claude-x", "sk-ant-1", "")
+    assert s.effective_ai_mode == "real"
+
+
+def test_openai_provider_uses_its_own_block():
+    s = Settings.from_env(env(AI_MODE="real", AI_ATTESTATION_VERIFIED="true", AI_PROVIDER="openai",
+                              AI_ANTHROPIC_API_KEY="sk-ant-1", AI_ANTHROPIC_MODEL="claude-x",
+                              AI_OPENAI_API_KEY="sk-oa-2", AI_OPENAI_MODEL="mini",
+                              AI_OPENAI_API_URL="https://x.example.edu/v1/chat/completions"))
+    assert (s.ai_provider, s.ai_model, s.ai_api_key) == ("openai", "mini", "sk-oa-2")
+    assert s.ai_api_url == "https://x.example.edu/v1/chat/completions"
+
+
+def test_generic_ai_settings_remain_a_fallback_for_both_providers():
+    s = Settings.from_env(env(AI_MODE="real", AI_ATTESTATION_VERIFIED="true", AI_API_KEY="k", AI_MODEL="m"))
+    assert (s.ai_provider, s.ai_model, s.ai_api_key) == ("anthropic", "m", "k")
+
+
+def test_openai_provider_without_a_url_is_rejected():
+    with pytest.raises(ConfigError, match="AI_OPENAI_API_URL"):
+        Settings.from_env(env(AI_PROVIDER="openai"))
+
+
+def test_provider_keys_are_not_in_repr():
+    s = Settings.from_env(env(AI_ANTHROPIC_API_KEY="sk-ant-secret", AI_OPENAI_API_KEY="sk-oa-secret"))
+    assert "sk-ant-secret" not in repr(s) and "sk-oa-secret" not in repr(s)

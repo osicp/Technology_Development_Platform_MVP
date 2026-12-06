@@ -123,7 +123,7 @@ def generate_draft(settings, kind: str, fields: Mapping[str, Any],
         return _manual("invalid_kind")
     if scan_fields({n: str(fields.get(n) or "") for n in AI_FIELDS}).blocked:
         return _manual("sensitive_input")
-    style = "openai" if settings.ai_api_url else "anthropic"
+    style = settings.ai_provider
     send = transport or (openai_transport(settings.ai_api_url, settings.ai_api_key) if style == "openai"
                          else anthropic_transport(settings.ai_api_key))
     try:

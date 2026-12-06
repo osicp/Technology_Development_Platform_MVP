@@ -16,13 +16,16 @@ STATUSES = (AI_DRAFT, "awaiting_student", "awaiting_lead", "awaiting_chris", "aw
 INITIAL_STATUS = "awaiting_student"
 TIER_ROLES = {
     "student": {"bd_student", "marketing_student"},
-    "lead": {"marketing_lead"},
+    "lead": {"bd_lead", "marketing_lead"},
     "chris": {"commercialization_specialist"},
     "dana": {"ip_lawyer"},
     "pi": {"pi"},
 }
+# Student and Lead tiers are team-scoped: each Lead oversees only their own team's staff and work.
+TEAM_ROLES = {"bd": {"bd_student", "bd_lead"}, "marketing": {"marketing_student", "marketing_lead"}}
+TEAM_TIERS = ("student", "lead")
 RESTRICTED_ROLES = {"commercialization_specialist", "ip_lawyer"}
-VIEW_ROLES = {"bd_student", "marketing_student", "marketing_lead", "commercialization_specialist", "ip_lawyer",
+VIEW_ROLES = {"bd_student", "bd_lead", "marketing_student", "marketing_lead", "commercialization_specialist", "ip_lawyer",
               "leadership", "salesforce_specialist"}
 MAX_NOTE = 2000
 _ACTIONS = ("approve", "return", "resubmit")
@@ -50,7 +53,15 @@ def _clean_note(note) -> str:
     return text
 
 
-def decide(status, action, *, role, user_id, matter_pi_id, matter_export_status, note="") -> Transition:
+def team_of_role(role) -> Optional[str]:
+    for team, roles in TEAM_ROLES.items():
+        if role in roles:
+            return team
+    return None
+
+
+def decide(status, action, *, role, user_id, matter_pi_id, matter_export_status, team,
+           note="") -> Transition:
     if status not in STATUSES:
         raise WorkflowError("invalid_status")
     if status == CAMPAIGN_READY:
@@ -60,8 +71,13 @@ def decide(status, action, *, role, user_id, matter_pi_id, matter_export_status,
     if (status == AI_DRAFT) != (action == "resubmit"):
         raise WorkflowError("invalid_action")
 
+    if team not in TEAM_ROLES:
+        raise WorkflowError("invalid_team")
+
     tier = "student" if status == AI_DRAFT else status[len("awaiting_"):]
     if role not in TIER_ROLES[tier]:
+        raise WorkflowError("forbidden")
+    if tier in TEAM_TIERS and role not in TEAM_ROLES[team]:
         raise WorkflowError("forbidden")
     if matter_export_status == "restricted" and role not in RESTRICTED_ROLES:
         raise WorkflowError("forbidden")

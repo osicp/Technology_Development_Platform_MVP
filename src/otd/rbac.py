@@ -7,12 +7,13 @@ from __future__ import annotations
 
 from typing import Optional
 
-ROLES = ("pi", "bd_student", "marketing_student", "marketing_lead", "salesforce_specialist",
+ROLES = ("pi", "bd_student", "bd_lead", "marketing_student", "marketing_lead", "salesforce_specialist",
          "it_support", "commercialization_specialist", "ip_lawyer", "leadership", "mentor")
 
 PERMISSIONS = {
     "pi": {"intake.submit", "matters.view_own"},
     "bd_student": {"queue.view", "matters.view_all"},
+    "bd_lead": {"queue.view", "matters.view_all"},
     "marketing_student": {"queue.view", "matters.view_all"},
     "marketing_lead": {"queue.view", "matters.view_all"},
     "salesforce_specialist": {"matters.view_all", "sync.view"},

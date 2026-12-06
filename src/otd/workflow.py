@@ -186,7 +186,7 @@ def matter_detail(conn, user, matter_uuid) -> Optional[dict]:
         sql += " ORDER BY a.audit_id DESC LIMIT 50"
         cur.execute(sql, params)
         audit = _dicts(cur)
-        cur.execute("SELECT irb_status, mta_dua_needed, export_control_declared FROM concept_submission "
+        cur.execute("SELECT irb_status, mta_dua_needed, export_control_declared, solution_brief FROM concept_submission "
                     "WHERE matter_uuid = %s", (matter_uuid,))
         found_submission = _dicts(cur)
     return {"matter": matter, "deliverables": deliverables, "audit": audit,

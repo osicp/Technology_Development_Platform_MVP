@@ -10,7 +10,7 @@
     <tbody>
       <tr><th scope="row">Tracking code</th><td>{{ info.tracking_code }}</td></tr>
       <tr><th scope="row">Title</th><td>{{ info.title }}</td></tr>
-      <tr><th scope="row">Stage</th><td>{{ summary.stage }}</td></tr>
+      <tr><th scope="row">Description</th><td>{% if detail.submission and detail.submission.solution_brief %}{{ detail.submission.solution_brief|truncate(160) }}{% else %}No description provided{% endif %}</td></tr>
       <tr><th scope="row">Waiting on</th><td>{{ summary.waiting_on }}</td></tr>
       <tr><th scope="row">Last action</th><td>{{ summary.last_action|replace("Last action: ", "") }}</td></tr>
       <tr><th scope="row">Disclosure</th><td>{% if info.disclosure_declared == "post_disclosure" %}Post-disclosure{% else %}Pre-disclosure{% endif %}</td></tr>

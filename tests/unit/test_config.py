@@ -97,3 +97,25 @@ def test_repr_never_leaks_secrets():
     text = repr(s)
     for secret in ("s3cret-app", "s3cret-sync", "s3cret-vault", "long-random-secret", "sk-live-123"):
         assert secret not in text
+
+
+# ---------- admin (migration) role ----------
+def test_admin_role_requires_the_root_password():
+    s = Settings.from_env(GOOD)
+    with pytest.raises(ConfigError):
+        s.db_params("admin")
+
+
+def test_admin_role_uses_root_when_configured():
+    s = Settings.from_env(env(MYSQL_ROOT_PASSWORD="root-s3cret"))
+    p = s.db_params("admin")
+    assert (p["user"], p["password"], p["database"]) == ("root", "root-s3cret", "otd_core")
+
+
+def test_placeholder_root_password_is_rejected():
+    with pytest.raises(ConfigError):
+        Settings.from_env(env(MYSQL_ROOT_PASSWORD="change-me"))
+
+
+def test_repr_never_leaks_the_root_password():
+    assert "root-s3cret" not in repr(Settings.from_env(env(MYSQL_ROOT_PASSWORD="root-s3cret")))

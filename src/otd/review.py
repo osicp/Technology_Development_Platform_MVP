@@ -130,3 +130,39 @@ def dispatch_blocked_reasons(status, *, export_status, disclosure_declared, well
     if disclosure_declared == "post_disclosure" and not (wellspring_id and disclosure_verified):
         reasons.append("disclosure_conflict")
     return reasons
+
+
+PROGRESS_STEPS = (("AI Draft", AI_DRAFT), ("Student", "awaiting_student"), ("Team Lead", "awaiting_lead"),
+                  ("Research Commercialization Specialist", "awaiting_chris"), ("IP Lawyer", "awaiting_dana"),
+                  ("PI", "awaiting_pi"), ("Campaign Ready", CAMPAIGN_READY))
+
+
+def available_actions(status, *, role, user_id, matter_pi_id, matter_export_status, team) -> list:
+    """Actions this person may take now. Uses decide() itself so the buttons can never disagree with the rules."""
+    actions = []
+    for action in ("approve", "return", "resubmit"):
+        try:
+            decide(status, action, role=role, user_id=user_id, matter_pi_id=matter_pi_id,
+                   matter_export_status=matter_export_status, team=team, note="x")
+        except WorkflowError:
+            continue
+        actions.append(action)
+    return actions
+
+
+def progress(status) -> list:
+    """(label, state) per chain step; state is done, current or pending."""
+    if status not in STATUSES:
+        return [(label, "pending") for label, _ in PROGRESS_STEPS]
+    position = STATUSES.index(status)
+    done_all = status == CAMPAIGN_READY
+    result = []
+    for index, (label, _) in enumerate(PROGRESS_STEPS):
+        if done_all or index < position:
+            state = "done"
+        elif index == position:
+            state = "current"
+        else:
+            state = "pending"
+        result.append((label, state))
+    return result

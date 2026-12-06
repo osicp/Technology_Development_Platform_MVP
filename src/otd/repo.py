@@ -7,6 +7,7 @@ from typing import Optional
 from otd.db import connect
 from otd.intake import ConceptUser, SubmissionResult, process_submission
 from otd.tracking import OTHER
+from otd.workflow import apply_decision, create_deliverable, matter_detail, matters_for, queue_for
 
 
 @dataclass(frozen=True)
@@ -58,3 +59,26 @@ class MySqlRepo:
             return process_submission(conn, ConceptUser(user.user_id, user.college_code or OTHER, user.email), data)
         finally:
             conn.close()
+
+    # ---- review workflow (one short-lived connection per call) ----
+    def _run(self, fn, *args):
+        conn = self._open()
+        try:
+            return fn(conn, *args)
+        finally:
+            conn.close()
+
+    def list_matters(self, user):
+        return self._run(matters_for, user)
+
+    def get_matter_detail(self, user, matter_uuid):
+        return self._run(matter_detail, user, matter_uuid)
+
+    def get_queue(self, user):
+        return self._run(queue_for, user)
+
+    def apply_decision(self, user, deliverable_id, action, note=""):
+        return self._run(apply_decision, user, deliverable_id, action, note)
+
+    def create_deliverable(self, user, matter_uuid, kind, title, body):
+        return self._run(create_deliverable, user, matter_uuid, kind, title, body)

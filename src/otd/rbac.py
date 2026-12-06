@@ -12,9 +12,9 @@ ROLES = ("pi", "bd_student", "bd_lead", "marketing_student", "marketing_lead", "
 
 PERMISSIONS = {
     "pi": {"intake.submit", "matters.view_own"},
-    "bd_student": {"queue.view", "matters.view_all"},
+    "bd_student": {"queue.view", "matters.view_all", "deliverable.create"},
     "bd_lead": {"queue.view", "matters.view_all"},
-    "marketing_student": {"queue.view", "matters.view_all"},
+    "marketing_student": {"queue.view", "matters.view_all", "deliverable.create"},
     "marketing_lead": {"queue.view", "matters.view_all"},
     "salesforce_specialist": {"matters.view_all", "sync.view"},
     "it_support": {"triage.view"},

@@ -31,6 +31,12 @@
   .error { color:var(--err); font-size:14px; }
   .muted { color:var(--muted); }
   .users form { display:inline-block; margin:4px 4px 4px 0; }
+  table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }
+  ol.progress { list-style:none; padding:0; display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
+  ol.progress li { padding:4px 10px; border-radius:999px; border:1px solid var(--line); font-size:13px; color:var(--muted); }
+  ol.progress li.done { background:var(--okbg); color:var(--ok); border-color:var(--ok); }
+  ol.progress li.current { background:var(--brand); color:#fff; border-color:var(--brand); }
+  pre.body { white-space:pre-wrap; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:10px; }
   code.tracking { font-size:20px; font-weight:700; }
 </style>
 </head>

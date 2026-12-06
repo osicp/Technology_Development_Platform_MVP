@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Matters{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Matters</h1>
+  {% if rows %}
+  <table>
+    <thead><tr><th>Tracking code</th><th>Title</th><th>State</th><th>Export status</th></tr></thead>
+    <tbody>
+    {% for m in rows %}
+      <tr><td><a href="/matters/{{ m.matter_uuid }}">{{ m.tracking_code }}</a></td><td>{{ m.title }}</td>
+          <td>{{ m.lifecycle_state }}</td><td>{{ m.export_status }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">No matters to show.</p>{% endif %}
+</div>
+{% endblock %}

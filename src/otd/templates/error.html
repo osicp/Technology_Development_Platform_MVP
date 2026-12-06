@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Cannot complete{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Cannot complete that</h1>
+  <div class="banner err" role="alert">{{ message }}</div>
+  <p><a href="/matters">Back to matters</a></p>
+</div>
+{% endblock %}

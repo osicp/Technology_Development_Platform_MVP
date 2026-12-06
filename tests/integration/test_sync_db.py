@@ -1,5 +1,6 @@
 """Slice 11b against real MySQL: read-only Salesforce sync (FR-Extraction-03, FR-FLAG-04, FR-Compliance-02 inputs)."""
 import itertools
+import time
 from dataclasses import replace
 from datetime import datetime, timedelta
 
@@ -15,12 +16,13 @@ from .test_schema import NO_COLUMN_PRIV, NO_TABLE_PRIV  # noqa: E402
 
 pytestmark = pytest.mark.integration
 _days = itertools.count(1)
+_BASE = datetime(2200, 1, 1, 12, 0, 0) + timedelta(days=(int(time.time()) // 60 % 4000) * 40)
 USER = "00000000-0000-4000-8000-000000000005"  # synthetic Salesforce Specialist
 
 
 def day():
-    """A fresh far-future day per test, so cooldown and daily-budget history never leak between tests."""
-    return datetime(2100, 1, 1, 12, 0, 0) + timedelta(days=next(_days))
+    """A fresh far-future day per call (distinct across test runs too), so cooldown and budget history never leak."""
+    return _BASE + timedelta(days=next(_days))
 
 
 class FakeClient:

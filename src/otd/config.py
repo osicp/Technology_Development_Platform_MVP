@@ -101,6 +101,10 @@ class Settings:
         return "manual"
 
     @property
+    def app_secret(self) -> str:
+        return self._app_secret
+
+    @property
     def ai_api_key(self) -> str:
         return self._ai_api_key
 

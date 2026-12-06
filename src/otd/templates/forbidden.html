@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Not permitted{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Not permitted</h1>
+  <div class="banner err">Your role ({{ user.role }}) does not have access to this page.</div>
+</div>
+{% endblock %}

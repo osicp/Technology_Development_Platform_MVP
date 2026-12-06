@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Demo sign-in</h1>
+  <div class="banner warn">This is a stand-in for FAU SSO. Pick a synthetic user to see the platform as that role. All data here is synthetic.</div>
+  {% if error %}<div class="banner err">{{ error }}</div>{% endif %}
+  <div class="users">
+  {% for u in users %}
+    <form method="post" action="/login"><button type="submit" name="user_id" value="{{ u.user_id }}">{{ u.display_name }} · {{ u.role }}</button></form>
+  {% endfor %}
+  </div>
+</div>
+{% endblock %}

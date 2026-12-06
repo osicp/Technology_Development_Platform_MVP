@@ -53,7 +53,8 @@ class FakeRepo:
                 "decisions": [{"from_status": "awaiting_lead", "to_status": "awaiting_student",
                                "action_type": "deliverable_returned", "reviewer_role": "bd_lead",
                                "reviewer": "Synthetic bd_lead", "note": "Cite the source document."}]}],
-            "submission": {"irb_status": "not_started", "mta_dua_needed": "no", "export_control_declared": "unknown"},
+            "submission": {"irb_status": "not_started", "mta_dua_needed": "no", "export_control_declared": "unknown",
+                           "solution_brief": "A low-cost sensor that detects lead in tap water."},
             "created_idle_days": 4,
             "audit": [{"action_type": "deliverable_created", "actor": "Synthetic bd_student",
                        "field_changed": None, "old_value_masked": None, "new_value_masked": None}]}
@@ -576,12 +577,13 @@ def test_three_column_layout_applies_to_every_role_that_opens_a_matter(make_clie
 
 def test_matter_card_is_a_table_of_labeled_rows(make_client):
     left, _, _ = _columns(detail_page(make_client, "bd_lead").text)
-    labels = ["Tracking code", "Title", "Stage", "Waiting on", "Last action", "Disclosure", "Export status",
+    labels = ["Tracking code", "Title", "Description", "Waiting on", "Last action", "Disclosure", "Export status",
               "Wellspring ID"]
+    assert '<th scope="row">Stage</th>' not in left
     positions = [left.index(f'<th scope="row">{label}</th>') for label in labels]
     assert positions == sorted(positions)
-    for value in ("2099-ENGR-0042", "Synthetic water sensor", "Staff Review", "Staff review (BD)",
-                  "Pre-disclosure", "Unknown", "Pending Wellspring API Sync"):
+    for value in ("2099-ENGR-0042", "Synthetic water sensor", "A low-cost sensor that detects lead in tap water.",
+                  "Staff review (BD)", "Pre-disclosure", "Unknown", "Pending Wellspring API Sync"):
         assert value in left, value
     assert "<h1>2099-ENGR-0042 · Synthetic water sensor</h1>" in left
 
@@ -597,3 +599,16 @@ def test_progress_is_a_vertical_list_with_one_row_per_step_and_a_state_word(make
     assert 'class="step done"' in steps and 'class="step current"' in steps and 'class="step pending"' in steps
     for word in ("Done", "Current", "Pending"):
         assert f'<span class="state-text">{word}</span>' in steps, word
+
+
+def test_matter_card_description_is_shortened_and_escaped(make_client, repo):
+    repo.detail["submission"]["solution_brief"] = "<b>x</b> " + "word " * 100
+    left, _, _ = _columns(detail_page(make_client, "bd_lead").text)
+    assert "&lt;b&gt;x&lt;/b&gt;" in left and "<b>x</b>" not in left
+    assert "word " * 60 not in left
+
+
+def test_matter_card_description_falls_back_when_there_is_no_submission(make_client, repo):
+    repo.detail["submission"] = None
+    left, _, _ = _columns(detail_page(make_client, "bd_lead").text)
+    assert "No description provided" in left

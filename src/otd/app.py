@@ -310,7 +310,7 @@ def create_app(settings: Settings, db_check: Optional[Callable[[], bool]] = None
         elif code and code in REASON_CODES:
             message = reason_text(code)
         flags = [dict(f, reason_text=reason_text(f["reason"])) for f in status["flags"]]
-        return page(user, "sync.html", path="/sync", status=status, flags=flags, message=message,
+        return page(user, "sync.html", path="/sync", sync=status, flags=flags, message=message,
                     last_reason=reason_text((status["last_run"] or {}).get("reason")),
                     can_refresh=can(user.role, "sync.refresh") and status["enabled"])
 

@@ -21,9 +21,16 @@
 </div>
 
 <div class="card">
-  <h2>Idle time vs deliverables</h2>
-  <p class="muted">Each dot is one matter. Matters at the right of the chart have been idle longest.</p>
-  {{ charts.scatter }}
+  <h2>Gross revenue vs cumulative patent legal costs</h2>
+  <p class="muted">Each dot is one technology, colored by faculty. Dots high and to the left earn the most for the
+    least legal spend.</p>
+  {{ charts.revenue_costs }}
+</div>
+
+<div class="card">
+  <h2>Commercialization output vs innovation input</h2>
+  <p class="muted">Each dot is one faculty. Input is invention disclosures; output is licenses, options and startups.</p>
+  {{ charts.input_output }}
 </div>
 
 <div class="card">

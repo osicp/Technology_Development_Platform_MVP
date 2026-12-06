@@ -19,8 +19,8 @@ PERMISSIONS = {
     "salesforce_specialist": {"matters.view_all", "sync.view", "sync.refresh"},
     "it_support": {"triage.view", "pipelines.view"},
     "commercialization_specialist": {"queue.view", "matters.view_all", "holds.view", "export.set",
-                                     "pipelines.view"},
-    "ip_lawyer": {"queue.view", "matters.view_all", "holds.view", "export.set"},
+                                     "pipelines.view", "dashboard.view"},
+    "ip_lawyer": {"queue.view", "matters.view_all", "holds.view", "export.set", "dashboard.view"},
     "leadership": {"dashboard.view", "matters.view_all", "pipelines.view"},
     "mentor": set(),
 }

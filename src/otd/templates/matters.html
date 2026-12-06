@@ -5,11 +5,13 @@
   <h1>Matters</h1>
   {% if rows %}
   <table>
-    <thead><tr><th>Tracking code</th><th>Title</th><th>State</th><th>Export status</th></tr></thead>
+    <thead><tr><th>Tracking code</th><th>Title</th><th>Status</th><th>Export status</th></tr></thead>
     <tbody>
     {% for m in rows %}
       <tr><td><a href="/matters/{{ m.matter_uuid }}">{{ m.tracking_code }}</a></td><td>{{ m.title }}</td>
-          <td>{{ m.lifecycle_state }}</td><td>{{ m.export_status }}</td></tr>
+          {% if m.card %}<td><strong>{{ m.card.stage }}</strong><br><span class="muted">Waiting on: {{ m.card.waiting_on }} · {{ m.card.last_action }} · Needs attention: {{ m.card.attention }}</span></td>
+          {% else %}<td class="muted">{{ m.lifecycle_state }}</td>{% endif %}
+          <td>{{ m.export_status }}</td></tr>
     {% endfor %}
     </tbody>
   </table>

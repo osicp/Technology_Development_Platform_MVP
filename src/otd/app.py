@@ -7,6 +7,7 @@ from typing import Callable, Optional
 
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from starlette.concurrency import run_in_threadpool
 
@@ -17,6 +18,7 @@ from otd.rbac import PATH_PERMISSIONS, can, nav_for
 from otd.review import WorkflowError, available_actions, progress, waiting_on
 from otd.repo import MySqlRepo
 from otd.session import sign, verify
+from otd.status import checklist, matter_progress, summarize
 
 COOKIE = "otd_session"
 SESSION_SECONDS = 8 * 3600
@@ -49,6 +51,8 @@ REASON_TEXT = {
     "export_unverified": "Export-control status is not verified clear",
     "disclosure_conflict": "Disclosure status conflict: no verified filing or Wellspring ID",
 }
+DOC_SLOTS = ("Invention disclosure form", "IRB approval letter", "MTA/DUA agreement", "Export-control form",
+             "Supporting data or Excel workbook")
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
@@ -70,6 +74,7 @@ def create_app(settings: Settings, db_check: Optional[Callable[[], bool]] = None
     app.state.settings = settings
     check = db_check or (lambda: check_database(settings, role="app"))
     repo = repo or MySqlRepo(settings)
+    app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
@@ -190,7 +195,12 @@ def create_app(settings: Settings, db_check: Optional[Callable[[], bool]] = None
             item["progress"] = progress(item["review_status"])
             item["reasons"] = [REASON_TEXT.get(r, r) for r in item["blocked_reasons"]]
             item["waiting_on"] = waiting_on(item["review_status"], item["team"])
+        deliverables = detail["deliverables"]
         return page(user, "matter.html", path="/matters", detail=detail, info=info,
+                    summary=summarize(deliverables, detail.get("created_idle_days", 0)),
+                    matter_steps=matter_progress(deliverables),
+                    required_items=checklist(info, detail.get("submission"), deliverables),
+                    doc_slots=DOC_SLOTS,
                     can_draft=can(user.role, "deliverable.create"),
                     can_set_export=can(user.role, "export.set"))
 

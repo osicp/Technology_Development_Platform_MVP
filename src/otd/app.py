@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from starlette.concurrency import run_in_threadpool
 
+from otd.ai import KINDS as AI_KINDS
 from otd.config import Settings
 from otd.db import check_database
 from otd.intake import ACCEPTED, BLOCKED
@@ -34,7 +35,7 @@ UUID_RE = re.compile(r"[0-9a-fA-F-]{36}")
 ACTIONS = ("approve", "return", "resubmit")
 ERROR_STATUS = {"forbidden": 403, "not_owner": 403, "not_found": 404, "note_required": 422, "note_too_long": 422,
                 "invalid": 422, "sensitive_content": 422, "terminal": 409, "invalid_action": 409,
-                "invalid_status": 409}
+                "invalid_status": 409, "ai_manual": 409}
 ERROR_TEXT = {
     "forbidden": "Your role may not take this action here.",
     "not_owner": "Only the PI who owns this matter may sign this step.",
@@ -46,6 +47,7 @@ ERROR_TEXT = {
     "terminal": "This deliverable is already fully approved.",
     "invalid_action": "That action is not available at this step.",
     "invalid_status": "That action is not available at this step.",
+    "ai_manual": "AI drafting is not available for this request, so write the draft by hand below.",
 }
 REASON_TEXT = {
     "not_approved": "Not fully approved by all review tiers",
@@ -241,6 +243,23 @@ def create_app(settings: Settings, db_check: Optional[Callable[[], bool]] = None
                                     values.get("title", ""), values.get("body", ""))
         except WorkflowError as exc:  # never echo the submitted text
             return error_page(user, exc.code, "/matters")
+        return RedirectResponse(f"/matters/{matter_uuid}", status_code=303)
+
+    @app.post("/matters/{matter_uuid}/ai-draft")
+    async def ai_draft(request: Request, matter_uuid: str):
+        user, early = await authorize(request, "deliverable.create")
+        if early:
+            return early
+        if not UUID_RE.fullmatch(matter_uuid):
+            return error_page(user, "not_found", "/matters")
+        form = await request.form()
+        kind = form.get("kind")
+        if kind not in AI_KINDS:
+            return error_page(user, "invalid", f"/matters/{matter_uuid}")
+        try:
+            await run_in_threadpool(repo.generate_ai_draft, user, matter_uuid, kind)
+        except WorkflowError as exc:
+            return error_page(user, exc.code, f"/matters/{matter_uuid}")
         return RedirectResponse(f"/matters/{matter_uuid}", status_code=303)
 
     @app.post("/deliverables/{deliverable_id}/decision")

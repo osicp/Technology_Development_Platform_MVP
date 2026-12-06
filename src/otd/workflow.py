@@ -9,6 +9,7 @@ from __future__ import annotations
 import uuid
 from typing import Optional
 
+from otd.ai import AI_FIELDS, generate_draft
 from otd.level1 import scan_fields
 from otd.rbac import can
 from otd.status import build_card
@@ -26,7 +27,7 @@ def _dicts(cur) -> list:
     return [dict(zip(names, row)) for row in cur.fetchall()]
 
 
-def create_deliverable(conn, user, matter_uuid, kind, title, body) -> str:
+def create_deliverable(conn, user, matter_uuid, kind, title, body, extra_audit: str = "") -> str:
     if user.role not in TIER_ROLES["student"]:
         raise WorkflowError("forbidden")
     if kind not in KINDS or not isinstance(title, str) or not isinstance(body, str):
@@ -50,6 +51,10 @@ def create_deliverable(conn, user, matter_uuid, kind, title, body) -> str:
             cur.execute(
                 "INSERT INTO audit_log (actor_user_id, action_type, entity_type, entity_id) "
                 "VALUES (%s, 'deliverable_created', 'deliverable', %s)", (user.user_id, deliverable_id))
+            if extra_audit:
+                cur.execute(
+                    "INSERT INTO audit_log (actor_user_id, action_type, entity_type, entity_id) "
+                    "VALUES (%s, %s, 'deliverable', %s)", (user.user_id, extra_audit, deliverable_id))
         conn.commit()
     except Exception:
         conn.rollback()
@@ -221,3 +226,28 @@ def set_export_status(conn, user, matter_uuid, status) -> None:
     except Exception:
         conn.rollback()
         raise
+
+
+def generate_ai_deliverable(conn, user, matter_uuid, kind, settings, transport=None) -> str:
+    """Ask the AI adapter for a draft and save it as an unverified deliverable (ai_draft status).
+
+    Manual mode, blocked input or any model failure raises WorkflowError("ai_manual") and saves nothing."""
+    if user.role not in TIER_ROLES["student"]:
+        raise WorkflowError("forbidden")
+    if kind not in KINDS:
+        raise WorkflowError("invalid")
+    with conn.cursor() as cur:
+        cur.execute("SELECT m.pi_user_id, m.export_status, c.problem_statement, c.solution_brief, "
+                    "c.technical_description, c.competitive_advantage, c.target_markets "
+                    "FROM matter m LEFT JOIN concept_submission c ON c.matter_uuid = m.matter_uuid "
+                    "WHERE m.matter_uuid = %s", (matter_uuid,))
+        row = cur.fetchone()
+    if row is None or not can_view(user.role, user.user_id, row[0], row[1]):
+        raise WorkflowError("not_found")
+    if row[2] is None:
+        raise WorkflowError("invalid")
+    result = generate_draft(settings, kind, dict(zip(AI_FIELDS, row[2:])), transport)
+    if result.mode != "real":
+        raise WorkflowError("ai_manual")
+    return create_deliverable(conn, user, matter_uuid, kind, result.title, result.body,
+                              extra_audit="ai_draft_generated")

@@ -45,9 +45,9 @@ def allocate_tracking_code(conn, year: int, college_code: str) -> str:
         raise ValueError("faculty code must be 3-5 uppercase letters")
     with conn.cursor() as cur:
         cur.execute(
-            "INSERT INTO tracking_sequence (year, college_code, last_value) "
+            "INSERT INTO tracking_sequence (year, college_code, last_number) "
             "VALUES (%s, %s, LAST_INSERT_ID(1)) "
-            "ON DUPLICATE KEY UPDATE last_value = LAST_INSERT_ID(last_value + 1)",
+            "ON DUPLICATE KEY UPDATE last_number = LAST_INSERT_ID(last_number + 1)",
             (year, college_code),
         )
         cur.execute("SELECT LAST_INSERT_ID()")

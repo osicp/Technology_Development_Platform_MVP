@@ -23,10 +23,10 @@ CREATE TABLE app_user (
 CREATE TABLE tracking_sequence (
   year         SMALLINT UNSIGNED NOT NULL,
   college_code VARCHAR(5) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  last_value   SMALLINT UNSIGNED NOT NULL,
+  last_number   SMALLINT UNSIGNED NOT NULL,
   PRIMARY KEY (year, college_code),
   CONSTRAINT fk_sequence_college FOREIGN KEY (college_code) REFERENCES college_lookup (college_code),
-  CONSTRAINT chk_sequence_range CHECK (last_value BETWEEN 1 AND 9999)
+  CONSTRAINT chk_sequence_range CHECK (last_number BETWEEN 1 AND 9999)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
 -- @@
 CREATE TABLE matter (

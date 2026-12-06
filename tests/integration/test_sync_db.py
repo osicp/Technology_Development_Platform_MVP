@@ -217,3 +217,24 @@ def test_the_sync_role_cannot_touch_anything_else_on_a_matter(conn_factory, sett
             with sync.cursor() as cur:
                 cur.execute(sql, (mid,))
         assert errno_of(exc) in (NO_COLUMN_PRIV, NO_TABLE_PRIV), sql
+
+
+def test_sync_status_summarizes_the_last_run_budget_flags_and_cache(conn_factory, settings):
+    from otd.sync import sync_status
+    app, sync = conn_factory("app"), conn_factory("sync")
+    start = day()
+    run_sync(sync, FakeClient(contacts=[contact("003T-S1"), contact("003T-S2", account="SSN 123-45-6789")],
+                              disclosures=[disclosure("2100-ENGR-9998", "WS-2100-0007", "a01S")]),
+             settings, "manual", now=start, actor_user_id=USER)
+    status = sync_status(app, settings, now=start + timedelta(minutes=5))
+    assert status["enabled"] == settings.sync_enabled and status["budget"] == settings.sync_daily_call_budget
+    assert status["calls_today"] == 2 and status["contacts_cached"] >= 1
+    assert status["last_run"]["status"] == "ok" and status["last_run"]["trigger_type"] == "manual"
+    assert {"003T-S2", "a01S"} <= {f["sf_id"] for f in status["flags"]}
+    assert all(set(f) == {"sf_id", "object_type", "reason", "first_seen_at"} for f in status["flags"])
+
+
+def test_sync_status_with_no_runs_is_empty_not_an_error(conn_factory, settings):
+    from otd.sync import sync_status
+    status = sync_status(conn_factory("app"), settings, now=day())
+    assert status["calls_today"] == 0

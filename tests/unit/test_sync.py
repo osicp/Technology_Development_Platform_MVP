@@ -181,3 +181,53 @@ def test_the_daily_call_budget_blocks_every_trigger():
 
 def test_unknown_triggers_fail_closed():
     assert not start(trigger="whenever").allowed
+
+
+# ---- slice 11c: wording, refresh entry point and command line ---------------------------------
+from otd.config import Settings  # noqa: E402
+from otd.sync import SyncResult, cli, reason_text, refresh  # noqa: E402
+
+from .test_config import GOOD  # noqa: E402
+
+ALL_REASONS = ["level1_data", "malformed", "invalid_tracking_code", "invalid_wellspring_id",
+               "duplicate_wellspring_id", "no_matching_matter", "wellspring_conflict", "cooldown",
+               "budget_exhausted", "already_running", "not_configured", "invalid_trigger", "unauthorized",
+               "http_error", "unreachable", "bad_reply", "too_many_pages", "db_error"]
+
+
+def test_every_reason_code_has_readable_text_and_unknown_codes_fall_back():
+    for code in ALL_REASONS:
+        text = reason_text(code)
+        assert text and text != code and "_" not in text, code
+    assert reason_text("level1_data").lower().count("discard") == 1
+    assert reason_text("something_new") == "Unknown reason" and reason_text(None) == ""
+
+
+def test_refresh_without_a_credential_is_refused_before_any_database_or_network_use():
+    result = refresh(Settings.from_env(GOOD), "manual")
+    assert result == SyncResult("refused", "not_configured")
+
+
+def test_cli_prints_a_short_summary_and_exits_zero_on_success():
+    lines = []
+    code = cli(["run"], settings=Settings.from_env(GOOD),
+               refresh_fn=lambda settings, trigger, **kw: SyncResult("ok", calls=2, matters_updated=1,
+                                                                  contacts_cached=3, flags=1),
+               out=lines.append)
+    assert code == 0 and "ok" in lines[0] and "1 matter" in lines[0] and "3 contacts" in lines[0]
+
+
+def test_cli_exits_nonzero_with_the_reason_when_refused_or_failed():
+    for result in (SyncResult("refused", "budget_exhausted"), SyncResult("failed", "unreachable")):
+        lines = []
+        code = cli(["run"], settings=Settings.from_env(GOOD), refresh_fn=lambda s, t, **kw: result, out=lines.append)
+        assert code == 1 and reason_text(result.reason) in lines[0]
+
+
+def test_cli_runs_as_scheduled_and_rejects_unknown_commands():
+    seen = []
+    cli(["run"], settings=Settings.from_env(GOOD),
+        refresh_fn=lambda s, trigger, **kw: seen.append(trigger) or SyncResult("ok"), out=lambda m: None)
+    assert seen == ["scheduled"]
+    with pytest.raises(SystemExit):
+        cli(["format-disk"], settings=Settings.from_env(GOOD), refresh_fn=None, out=lambda m: None)

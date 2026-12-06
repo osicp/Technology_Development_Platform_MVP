@@ -3,7 +3,7 @@ import pytest
 
 from otd.rbac import PATH_PERMISSIONS, ROLES, can, nav_for, permission_for_path
 
-ALL_ROLES = ("pi", "bd_student", "marketing_student", "marketing_lead", "salesforce_specialist",
+ALL_ROLES = ("pi", "bd_student", "bd_lead", "marketing_student", "marketing_lead", "salesforce_specialist",
              "it_support", "commercialization_specialist", "ip_lawyer", "leadership", "mentor")
 
 
@@ -34,7 +34,7 @@ def test_blind_triage_tickets_are_visible_only_to_it_support():
 
 def test_review_queue_excludes_pi_it_support_and_leadership():
     holders = {r for r in ALL_ROLES if can(r, "queue.view")}
-    assert holders == {"bd_student", "marketing_student", "marketing_lead",
+    assert holders == {"bd_student", "bd_lead", "marketing_student", "marketing_lead",
                        "commercialization_specialist", "ip_lawyer"}
 
 
@@ -67,3 +67,8 @@ def test_unlisted_paths_require_a_permission_that_nobody_has():
 
 def test_home_needs_only_a_valid_role():
     assert permission_for_path("/") is None
+
+
+def test_team_leads_have_the_same_access_as_each_other():
+    from otd.rbac import PERMISSIONS
+    assert PERMISSIONS["bd_lead"] == PERMISSIONS["marketing_lead"]

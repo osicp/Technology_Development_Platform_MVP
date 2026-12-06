@@ -754,11 +754,13 @@ def test_sync_page_shows_the_result_message_and_ignores_junk(make_client):
 
 
 # ---- slice 12: leadership dashboard and AI pipelines ------------------------------------------
-def test_dashboard_shows_three_labeled_mock_charts_a_table_and_live_counts(make_client):
+def test_dashboard_shows_four_labeled_mock_charts_a_table_and_live_counts(make_client):
     body = make_client("leadership").get("/dashboard").text
-    assert "Mock-up: synthetic sample data" in body and body.count("<svg") == 3 and body.count('role="img"') == 3
+    assert "Mock-up: synthetic sample data" in body and body.count('<svg class="chart"') == 4
+    assert body.count('role="img"') == 4 and "Idle time vs deliverables" not in body
     for text in ("Opportunities by faculty", "Activity by account", "Activity report by faculty",
-                 "Idle time vs deliverables", "Live from this database", "ENGR", "Engineering (synthetic)",
+                 "Gross revenue vs cumulative patent legal costs", "Commercialization output vs innovation input",
+                 "Live from this database", "ENGR", "Engineering (synthetic)",
                  "Contacts cached", "Open sync flags", "Matters in the database"):
         assert text in body, text
 
@@ -769,8 +771,14 @@ def test_dashboard_escapes_live_values(make_client, repo):
     assert "<script>x()" not in body and "&lt;script&gt;" in body
 
 
-def test_dashboard_is_closed_to_everyone_but_leadership(make_client):
-    for role in ("pi", "bd_student", "bd_lead", "it_support", "commercialization_specialist", "ip_lawyer", "mentor"):
+def test_dashboard_is_open_to_leadership_the_ip_lawyer_and_the_commercialization_specialist(make_client):
+    for role in ("leadership", "ip_lawyer", "commercialization_specialist"):
+        assert make_client(role).get("/dashboard").status_code == 200, role
+
+
+def test_dashboard_is_closed_to_every_other_role(make_client):
+    for role in ("pi", "bd_student", "bd_lead", "marketing_student", "marketing_lead", "salesforce_specialist",
+                 "it_support", "mentor"):
         assert make_client(role).get("/dashboard").status_code == 403, role
 
 

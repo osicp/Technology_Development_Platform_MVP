@@ -246,3 +246,19 @@ def test_sync_status_with_no_runs_is_empty_not_an_error(conn_factory, settings):
     from otd.sync import sync_status
     status = sync_status(conn_factory("app"), settings, now=day())
     assert status["calls_today"] == 0
+
+
+# ---- slice 12: live dashboard counts ----------------------------------------------------------
+def test_dashboard_live_counts_match_the_tables(conn_factory):
+    from otd.dashboard import live_counts
+    app = conn_factory("app")
+    before = live_counts(app)
+    make_matter(app)
+    after = live_counts(app)
+    engr = lambda d: next((c["matters"] for c in d["by_college"] if c["college_code"] == "ENGR"), 0)  # noqa: E731
+    assert engr(after) == engr(before) + 1 and after["matters_total"] == before["matters_total"] + 1
+    assert after["matters_total"] == sum(c["matters"] for c in after["by_college"])
+    assert after["contacts_cached"] == scalar(app, "SELECT COUNT(*) FROM crm_contact")
+    assert after["open_flags"] == scalar(app, "SELECT COUNT(*) FROM sync_flag WHERE resolved_at IS NULL")
+    assert after["deliverables_total"] == scalar(app, "SELECT COUNT(*) FROM deliverable")
+    assert all({"college_code", "name", "matters"} == set(c) for c in after["by_college"])

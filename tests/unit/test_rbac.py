@@ -88,3 +88,14 @@ def test_only_the_salesforce_specialist_may_refresh_the_sync():
     assert can("salesforce_specialist", "sync.refresh")
     assert [r for r in ROLES if can(r, "sync.refresh")] == ["salesforce_specialist"]
     assert not can("not_a_role", "sync.refresh")
+
+
+# ---- slice 12: AI pipelines overview ----------------------------------------------------------
+def test_pipelines_view_is_for_leadership_it_support_and_the_commercialization_specialist():
+    from otd.rbac import PATH_PERMISSIONS, ROLES, can, nav_for
+    allowed = [r for r in ROLES if can(r, "pipelines.view")]
+    assert allowed == ["it_support", "commercialization_specialist", "leadership"]
+    assert PATH_PERMISSIONS["/pipelines"] == "pipelines.view"
+    for role in allowed:
+        assert ("AI pipelines", "/pipelines") in nav_for(role)
+    assert ("AI pipelines", "/pipelines") not in nav_for("pi")

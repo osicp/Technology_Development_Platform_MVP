@@ -125,7 +125,7 @@ def test_blocked_submission_never_leaks_content_into_any_sql_parameter():
     form = good_form(technical_description=f"Subject SSN {SSN}", title="Secret title for blocked case")
     process_submission(conn, USER, form, year=2099)
     dump = repr(conn.log)
-    assert SSN not in dump and "6789" not in dump and "Secret title" not in dump
+    assert SSN not in dump and "123-45" not in dump and "Secret title" not in dump
     assert "Leaks go undetected" not in dump
 
 

@@ -2,11 +2,8 @@
 
 A bounded, test-driven prototype of a **work management and automation platform for a university Office of Technology Development (OTD)**.
 
-- Repository: https://github.com/osicp/Technology_Development_Platform_MVP
 - Demo walkthrough (normal and exception paths): [`docs/demo.md`](docs/demo.md)
 - Requirements traceability: [`docs/requirements-traceability.md`](docs/requirements-traceability.md)
-- AI assistance record: [`docs/ai-assistance.md`](docs/ai-assistance.md)
-- Solution Design Report: submitted as a PDF with the course deliverables
 
 > **Synthetic data only.** Every record, name, e-mail address and Salesforce ID in this project is invented. Do not enter real research disclosures, personal data, credentials or API keys.
 
@@ -57,14 +54,34 @@ Design decisions worth knowing before reading the code:
 
 Source layout:
 
-```
-src/otd/        application code (app.py routes, rbac.py, level1.py, intake.py, review.py, workflow.py,
-                ai.py, sync.py, sfdc_mock.py, dashboard.py, pipelines.py, status.py, db.py, migrate.py, config.py)
-src/otd/templates/   Jinja2 pages        src/otd/static/   one small mock-up script
-db/init/        creates the three MySQL users on first start
-db/migrations/  numbered, checksummed schema files 0001-0006
-tests/unit/     tests that need no database        tests/integration/   tests that need MySQL
-docs/           traceability, demo script, AI-assistance record, backlog
+```text
+Technology_Development_Platform_MVP/
+├── src/otd/                   application code
+│   ├── main.py, app.py        start-up and web routes
+│   ├── rbac.py                roles, permissions, menu (one place for access rules)
+│   ├── level1.py, intake.py   private-data scanner and concept intake
+│   ├── review.py, workflow.py five-step review chain and dispatch lock
+│   ├── status.py, tracking.py status cards and tracking codes
+│   ├── ai.py                  optional AI drafting helper (off by default)
+│   ├── sync.py, sfdc_mock.py  read-only Salesforce sync and its mock server
+│   ├── dashboard.py           leadership charts (drawn as SVG on the server)
+│   ├── pipelines.py           AI pipelines overview page
+│   ├── repo.py, db.py         database access
+│   ├── session.py, config.py  sign-in session and settings
+│   ├── migrate.py             applies the database migrations
+│   ├── templates/             Jinja2 pages
+│   └── static/                one small mock-up script
+├── db/
+│   ├── init/                  creates the three MySQL users on first start
+│   └── migrations/            numbered, checksummed schema files 0001-0006
+├── tests/
+│   ├── unit/                  tests that need no database
+│   └── integration/           tests that need MySQL
+├── docs/                      traceability matrix, demo guide, AI-assistance record, backlog, diagram
+├── docker-compose.yml         MySQL 8.4 for local use
+├── requirements*.txt          Python dependencies
+├── CONTRIBUTING.md            how to work on the project
+└── SECURITY.md                how to report a problem
 ```
 
 ## 4. Prerequisites
@@ -195,6 +212,6 @@ This is an educational prototype. Do not use it with real data.
 
 **Evidence limits**: no load test, no usability study, and the stakeholder discovery behind the requirements is summarized in the report, not reproduced here.
 
-## 11. License
+## 11. License and security
 
-[MIT](LICENSE). Copyright (c) 2026 Oswaldo Carretero. Security reports: see [`SECURITY.md`](SECURITY.md).
+This project has no license: it is a course submission and all rights are reserved by the author (Oswaldo Carretero, 2026). Security reports: see [`SECURITY.md`](SECURITY.md).

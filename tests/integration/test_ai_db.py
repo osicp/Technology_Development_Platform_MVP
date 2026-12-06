@@ -50,7 +50,7 @@ def test_real_mode_saves_an_unverified_ai_draft_and_audits_it(conn_factory, sett
     did = generate_ai_deliverable(app, user("bd_student"), mid, "commercial_summary", real(settings), transport)
     row = scalar(app, "SELECT CONCAT(review_status, '|', team, '|', body) FROM deliverable WHERE deliverable_id = %s",
                  (did,))
-    assert row == "ai_draft|bd|A synthetic AI draft."
+    assert row == "awaiting_student|bd|A synthetic AI draft."
     assert scalar(app, "SELECT COUNT(*) FROM audit_log WHERE action_type = 'ai_draft_generated' "
                        "AND entity_id = %s", (did,)) == 1
     assert len(transport.payloads) == 1

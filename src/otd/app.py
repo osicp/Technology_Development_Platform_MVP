@@ -29,6 +29,7 @@ SECTION_NOTES = {
     "/dashboard": ("Dashboard", "The status dashboard is built in a later slice."),
     "/sync": ("Salesforce sync", "The read-only Salesforce sync is built in a later slice."),
 }
+MAX_NEEDS = 5
 UUID_RE = re.compile(r"[0-9a-fA-F-]{36}")
 ACTIONS = ("approve", "return", "resubmit")
 ERROR_STATUS = {"forbidden": 403, "not_owner": 403, "not_found": 404, "note_required": 422, "note_too_long": 422,
@@ -134,7 +135,7 @@ def create_app(settings: Settings, db_check: Optional[Callable[[], bool]] = None
         user, early = await authorize(request, None)
         if early:
             return early
-        cards = []
+        cards, visible = [], []
         if can(user.role, "queue.view"):
             waiting = await run_in_threadpool(repo.get_queue, user)
             cards.append(f"Waiting for your review: {len(waiting)}")
@@ -142,8 +143,13 @@ def create_app(settings: Settings, db_check: Optional[Callable[[], bool]] = None
             visible = await run_in_threadpool(repo.list_matters, user)
             label = "Your matters" if can(user.role, "matters.view_own") else "Matters you can see"
             cards.append(f"{label}: {len(visible)}")
-        shortcuts = [(label, path) for label, path in nav_for(user.role) if path != "/"]
-        return page(user, "home.html", path="/", cards=cards, shortcuts=shortcuts)
+        needs, needs_more = [], 0
+        if user.role == "pi":
+            lines = [(m["tracking_code"], m["matter_uuid"], need)
+                     for m in visible for need in (m.get("card") or {}).get("needs", [])]
+            needs, needs_more = lines[:MAX_NEEDS], max(0, len(lines) - MAX_NEEDS)
+        return page(user, "home.html", path="/", cards=cards, show_needs=user.role == "pi", needs=needs,
+                    needs_more=needs_more)
 
     @app.get("/intake")
     async def intake_form(request: Request):

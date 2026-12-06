@@ -1,6 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ info.tracking_code }}{% endblock %}
+{% block mainclass %}wide{% endblock %}
 {% block content %}
+<div class="matter-layout">
+<aside class="matter-left">
 <div class="card">
   <h1>{{ info.tracking_code }} · {{ info.title }}</h1>
   <p class="muted">State: {{ info.lifecycle_state }} · Disclosure declared: {{ info.disclosure_declared }} ·
@@ -27,6 +30,8 @@
   <p class="muted">Based on the least advanced deliverable. "Handled by" shows a team role, not a named person.</p>
 </div>
 
+</aside>
+<div class="matter-main">
 <div class="card">
   <h2>Required items</h2>
   <table>
@@ -113,6 +118,8 @@
 </div>
 <script src="/static/upload-mock.js"></script>
 
+</div>
+<aside class="matter-right">
 <div class="card">
   <h2>Audit trail</h2>
   {% if detail.audit %}
@@ -120,5 +127,7 @@
     <li>{{ a.action_type }} · {{ a.actor or "system" }}{% if a.field_changed %} · {{ a.field_changed }}: {{ a.old_value_masked }} → {{ a.new_value_masked }}{% endif %}</li>
   {% endfor %}</ul>
   {% else %}<p class="muted">No audit entries.</p>{% endif %}
+</div>
+</aside>
 </div>
 {% endblock %}

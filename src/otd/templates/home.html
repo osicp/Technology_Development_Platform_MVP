@@ -11,10 +11,13 @@
   <ul>{% for c in cards %}<li>{{ c }}</li>{% endfor %}</ul>
 </div>
 {% endif %}
-{% if shortcuts %}
+{% if show_needs %}
 <div class="card">
-  <h2>Shortcuts</h2>
-  <p>{% for label, path in shortcuts %}<a href="{{ path }}">{{ label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+  <h2>Needs from you</h2>
+  {% if needs %}
+  <ul>{% for code, uuid, text in needs %}<li><a href="/matters/{{ uuid }}">{{ code }}</a>: {{ text }}</li>{% endfor %}
+  {% if needs_more %}<li class="muted">+{{ needs_more }} more: see My matters</li>{% endif %}</ul>
+  {% else %}<p>Nothing needs your attention.</p>{% endif %}
 </div>
 {% endif %}
 {% endblock %}

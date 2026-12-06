@@ -4,7 +4,7 @@
 <div class="card">
   <h1>Submit a concept</h1>
   <div class="banner warn"><strong>Warning:</strong> any public disclosure (a publication, conference talk, public demo or sale) before a patent filing may forfeit patent rights. Declare honestly below; OTD verifies the declaration.</div>
-  <div class="banner warn">Do not enter Social Security, payment card, passport, health record or bank account numbers. A submission containing them is rejected and nothing you typed is stored.</div>
+  <div class="banner err">Do not enter Social Security, payment card, passport, health record or bank account numbers. A submission containing them is rejected and nothing you typed is stored.</div>
   {% if blocked %}
   <div class="banner err" role="alert">
     <strong>This submission could not be accepted.</strong> Sensitive data was detected in: {{ blocked.fields|join(", ") }}.

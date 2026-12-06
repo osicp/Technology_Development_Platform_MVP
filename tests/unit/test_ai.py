@@ -108,3 +108,107 @@ def test_the_api_key_never_appears_in_results_or_payloads():
     rec = Recorder()
     result = generate_draft(settings(**REAL), "commercial_summary", FIELDS, transport=rec)
     assert "sk-test-key" not in repr(result) and "sk-test-key" not in json.dumps(rec.payloads)
+
+
+# ---- slice 10: OpenAI-compatible providers, safe failure details ------------------------------
+import urllib.error  # noqa: E402
+
+import otd.ai as ai_module  # noqa: E402
+
+URL = "https://chat.example.edu/openai/chat/completions"
+OPENAI = dict(REAL, AI_API_URL=URL)
+
+
+def chat_reply(text):
+    return {"choices": [{"message": {"role": "assistant", "content": text}}]}
+
+
+def test_openai_style_request_has_a_system_message_and_no_anthropic_fields():
+    payload = build_request("commercial_summary", FIELDS, "mini", style="openai")
+    assert payload["model"] == "mini" and 0 < payload["max_tokens"] <= 2000
+    assert [m["role"] for m in payload["messages"]] == ["system", "user"]
+    assert "system" not in payload
+    text = json.dumps(payload)
+    assert FIELDS["solution_brief"] in text and "Jane Q. Synthetic" not in text
+
+
+def test_openai_style_provider_returns_a_draft():
+    rec = Recorder(chat_reply("An OpenAI-style draft."))
+    result = generate_draft(settings(**OPENAI), "keyword_list", FIELDS, transport=rec)
+    assert result.mode == "real" and result.body == "An OpenAI-style draft."
+    assert [m["role"] for m in rec.payloads[0]["messages"]] == ["system", "user"]
+
+
+def test_without_a_url_the_anthropic_style_is_still_used():
+    rec = Recorder()
+    generate_draft(settings(**REAL), "keyword_list", FIELDS, transport=rec)
+    assert "system" in rec.payloads[0] and rec.payloads[0]["messages"][0]["role"] == "user"
+
+
+def test_odd_openai_replies_fall_back_to_manual():
+    for reply in ({"choices": []}, {"choices": [{}]}, {"choices": [{"message": {"content": None}}]},
+                  {"choices": [{"message": {"content": "  "}}]}, {"choices": "x"}, {"error": "boom"}):
+        result = generate_draft(settings(**OPENAI), "keyword_list", FIELDS, transport=Recorder(reply))
+        assert result.mode == "manual" and not result.body, reply
+
+
+def test_failure_details_are_short_safe_phrases():
+    cases = [(urllib.error.HTTPError(URL, 401, "Unauthorized", {}, None), "HTTP 401"),
+             (urllib.error.HTTPError(URL, 404, "Not Found", {}, None), "HTTP 404"),
+             (TimeoutError("slow"), "timed out"),
+             (urllib.error.URLError("dns"), "could not reach"),
+             (ValueError("secret sk-test-key 123-45-6789"), "unexpected")]
+    for error, expected in cases:
+        result = generate_draft(settings(**OPENAI), "keyword_list", FIELDS, transport=Recorder(error=error))
+        assert result.reason == "unavailable" and expected in result.detail, (error, result)
+        assert "sk-test-key" not in repr(result) and "123-45" not in repr(result)
+
+
+def test_every_manual_reason_has_a_readable_detail():
+    assert "off" in generate_draft(settings(), "keyword_list", FIELDS).detail.lower()
+    bad = dict(FIELDS, problem_statement="SSN 123-45-6789")
+    result = generate_draft(settings(**OPENAI), "keyword_list", bad, transport=Recorder())
+    assert result.detail and "123-45" not in result.detail
+    assert generate_draft(settings(**OPENAI), "poem", FIELDS, transport=Recorder()).detail
+
+
+class FakeResponse:
+    def __init__(self, body):
+        self.body = body
+
+    def read(self):
+        return json.dumps(self.body).encode()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def test_openai_transport_posts_json_with_a_bearer_key_and_a_user_agent(monkeypatch):
+    seen = {}
+
+    def fake_urlopen(req, timeout):
+        seen.update(url=req.full_url, headers={k.lower(): v for k, v in req.header_items()}, timeout=timeout,
+                    body=json.loads(req.data))
+        return FakeResponse(chat_reply("ok"))
+
+    monkeypatch.setattr(ai_module.urllib.request, "urlopen", fake_urlopen)
+    reply = ai_module.openai_transport(URL, "sk-test-key")({"model": "m"})
+    assert reply == chat_reply("ok") and seen["url"] == URL and seen["body"] == {"model": "m"}
+    assert seen["headers"]["authorization"] == "Bearer sk-test-key"
+    assert seen["headers"]["content-type"] == "application/json" and seen["headers"]["user-agent"]
+    assert seen["timeout"] >= 30
+
+
+def test_anthropic_transport_still_uses_the_x_api_key_header(monkeypatch):
+    seen = {}
+
+    def fake_urlopen(req, timeout):
+        seen.update(headers={k.lower(): v for k, v in req.header_items()})
+        return FakeResponse({"content": []})
+
+    monkeypatch.setattr(ai_module.urllib.request, "urlopen", fake_urlopen)
+    ai_module.anthropic_transport("sk-test-key")({"model": "m"})
+    assert seen["headers"]["x-api-key"] == "sk-test-key" and "authorization" not in seen["headers"]

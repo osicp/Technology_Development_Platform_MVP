@@ -125,3 +125,20 @@ def test_app_secret_is_exposed_for_session_signing_but_never_in_repr():
     s = Settings.from_env(GOOD)
     assert s.app_secret == "long-random-secret"
     assert "long-random-secret" not in repr(s)
+
+
+# ---- slice 10: OpenAI-compatible provider URL -------------------------------------------------
+def test_ai_api_url_defaults_to_empty_meaning_anthropic():
+    assert Settings.from_env(GOOD).ai_api_url == ""
+
+
+def test_ai_api_url_accepts_https_and_trims_whitespace():
+    s = Settings.from_env(env(AI_API_URL="  https://chat.example.edu/openai/chat/completions \n"))
+    assert s.ai_api_url == "https://chat.example.edu/openai/chat/completions"
+
+
+@pytest.mark.parametrize("bad", ["http://chat.example.edu/v1/chat/completions", "chat.example.edu", "ftp://x/y",
+                                 "https://", "javascript:alert(1)"])
+def test_ai_api_url_must_be_an_https_url(bad):
+    with pytest.raises(ConfigError, match="AI_API_URL"):
+        Settings.from_env(env(AI_API_URL=bad))

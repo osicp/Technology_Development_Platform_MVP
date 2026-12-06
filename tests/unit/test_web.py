@@ -30,7 +30,7 @@ class FakeRepo:
             college_code="ENGR", email=f"{role}@example.invalid") for i, role in enumerate(ROLES)}
         self.users["xss"] = User("xss", "<script>alert(1)</script>", "pi", "ENGR", "x@example.invalid")
         self.calls, self.decisions, self.created, self.workflow_error = [], [], [], None
-        self.export_calls, self.ai_calls = [], []
+        self.export_calls, self.ai_calls, self.workflow_detail = [], [], ""
         self.result = SubmissionResult(status=ACCEPTED, tracking_code="2099-ENGR-0001", matter_uuid="m")
         self.matters = [{"matter_uuid": MID, "tracking_code": "2099-ENGR-0042", "title": "Synthetic water sensor",
                          "lifecycle_state": "concept_submitted", "export_status": "unknown",
@@ -98,7 +98,7 @@ class FakeRepo:
     def generate_ai_draft(self, user, matter_uuid, kind):
         self.ai_calls.append((user.role, matter_uuid, kind))
         if self.workflow_error:
-            raise WorkflowError(self.workflow_error)
+            raise WorkflowError(self.workflow_error, detail=self.workflow_detail)
         return "ai-deliverable"
 
 
@@ -652,3 +652,18 @@ def test_manual_mode_tells_the_student_to_write_the_draft_by_hand(make_client, r
     repo.workflow_error = "ai_manual"
     r = make_client("bd_student").post(f"/matters/{MID}/ai-draft", data={"kind": "commercial_summary"})
     assert r.status_code == 409 and "by hand" in r.text.lower()
+
+
+def test_manual_fallback_page_shows_the_safe_reason(make_client, repo):
+    repo.workflow_error, repo.workflow_detail = "ai_manual", "provider returned HTTP 401"
+    r = make_client("bd_student").post(f"/matters/{MID}/ai-draft", data={"kind": "commercial_summary"})
+    assert r.status_code == 409 and "provider returned HTTP 401" in r.text
+
+
+def test_the_reason_is_escaped_and_other_errors_have_no_detail_suffix(make_client, repo):
+    repo.workflow_error, repo.workflow_detail = "ai_manual", "<script>x()</script>"
+    body = make_client("bd_student").post(f"/matters/{MID}/ai-draft", data={"kind": "keyword_list"}).text
+    assert "<script>x()" not in body and "&lt;script&gt;" in body
+    repo.workflow_error, repo.workflow_detail = "forbidden", "should not appear"
+    body = make_client("bd_student").post(f"/matters/{MID}/ai-draft", data={"kind": "keyword_list"}).text
+    assert "should not appear" not in body

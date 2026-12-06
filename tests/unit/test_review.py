@@ -3,7 +3,8 @@ Chain: AI draft -> Student -> Lead -> Chris -> Dana -> PI -> Campaign Ready; rej
 import pytest
 
 from otd.review import (AI_DRAFT, CAMPAIGN_READY, INITIAL_STATUS, STATUSES, TEAM_ROLES, TIER_ROLES, WorkflowError,
-                        badge, can_view, decide, dispatch_blocked_reasons, statuses_awaiting, team_of_role)
+                        available_actions, badge, can_view, decide, dispatch_blocked_reasons, progress, statuses_awaiting,
+                        team_of_role)
 from otd.rbac import ROLES
 
 CHAIN = ["awaiting_student", "awaiting_lead", "awaiting_chris", "awaiting_dana", "awaiting_pi", CAMPAIGN_READY]
@@ -244,3 +245,40 @@ def test_post_disclosure_without_verification_is_a_conflict():
 def test_multiple_reasons_are_all_reported():
     assert set(blocked("awaiting_lead", export_status="unknown", disclosure_declared="post_disclosure")) == {
         "not_approved", "export_unverified", "disclosure_conflict"}
+
+
+# ---- UI helpers ---------------------------------------------------------------------------
+def actions(status, role, user_id=PI, export="clear", team="bd"):
+    return available_actions(status, role=role, user_id=user_id, matter_pi_id=PI, matter_export_status=export,
+                             team=team)
+
+
+def test_available_actions_follow_the_same_rules_as_decide():
+    assert actions("awaiting_student", "bd_student") == ["approve", "return"]
+    assert actions("awaiting_lead", "bd_lead") == ["approve", "return"]
+    assert actions(AI_DRAFT, "bd_student") == ["resubmit"]
+    assert actions("awaiting_pi", "pi") == ["approve", "return"]
+
+
+def test_no_actions_when_not_permitted():
+    assert actions("awaiting_student", "marketing_student") == []      # other team
+    assert actions("awaiting_lead", "marketing_lead") == []            # other team
+    assert actions("awaiting_lead", "bd_student") == []                # wrong tier
+    assert actions("awaiting_pi", "pi", user_id="other") == []         # not the owner
+    assert actions("awaiting_student", "bd_student", export="restricted") == []
+    assert actions(CAMPAIGN_READY, "ip_lawyer") == []
+    assert actions("bogus", "bd_student") == [] and actions("awaiting_lead", "nope") == []
+
+
+def test_progress_marks_done_current_and_pending_steps():
+    labels = [label for label, _ in progress("awaiting_lead")]
+    assert labels == ["AI Draft", "Student", "Team Lead", "Research Commercialization Specialist", "IP Lawyer",
+                      "PI", "Campaign Ready"]
+    assert [state for _, state in progress("awaiting_lead")] == ["done", "done", "current"] + ["pending"] * 4
+    assert [state for _, state in progress(AI_DRAFT)] == ["current"] + ["pending"] * 6
+    assert [state for _, state in progress("awaiting_student")] == ["done", "current"] + ["pending"] * 5
+    assert [state for _, state in progress(CAMPAIGN_READY)] == ["done"] * 7
+
+
+def test_progress_for_unknown_status_is_all_pending():
+    assert [state for _, state in progress("bogus")] == ["pending"] * 7

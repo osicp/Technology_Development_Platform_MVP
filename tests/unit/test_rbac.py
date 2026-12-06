@@ -72,3 +72,7 @@ def test_home_needs_only_a_valid_role():
 def test_team_leads_have_the_same_access_as_each_other():
     from otd.rbac import PERMISSIONS
     assert PERMISSIONS["bd_lead"] == PERMISSIONS["marketing_lead"]
+
+
+def test_only_student_roles_may_add_draft_deliverables():
+    assert {r for r in ALL_ROLES if can(r, "deliverable.create")} == {"bd_student", "marketing_student"}

@@ -119,3 +119,9 @@ def test_placeholder_root_password_is_rejected():
 
 def test_repr_never_leaks_the_root_password():
     assert "root-s3cret" not in repr(Settings.from_env(env(MYSQL_ROOT_PASSWORD="root-s3cret")))
+
+
+def test_app_secret_is_exposed_for_session_signing_but_never_in_repr():
+    s = Settings.from_env(GOOD)
+    assert s.app_secret == "long-random-secret"
+    assert "long-random-secret" not in repr(s)

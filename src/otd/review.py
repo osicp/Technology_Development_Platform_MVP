@@ -1,0 +1,116 @@
+"""Deliverable review chain (FR-CORRECTION-02, FR-FLAG-04/05, FR-REPORTING-03). Pure rules, no I/O.
+
+Chain: AI draft -> Student -> Lead -> Chris -> Dana -> PI -> Campaign Ready. The status says who must
+sign next. A return loops back exactly one tier with a mandatory note. Matters with export_status
+'restricted' (MTA/DUA/EAR/ITAR) are workable and visible only to Chris and Dana.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import List, Optional
+
+AI_DRAFT = "ai_draft"
+CAMPAIGN_READY = "campaign_ready"
+STATUSES = (AI_DRAFT, "awaiting_student", "awaiting_lead", "awaiting_chris", "awaiting_dana", "awaiting_pi",
+            CAMPAIGN_READY)
+INITIAL_STATUS = "awaiting_student"
+TIER_ROLES = {
+    "student": {"bd_student", "marketing_student"},
+    "lead": {"marketing_lead"},
+    "chris": {"commercialization_specialist"},
+    "dana": {"ip_lawyer"},
+    "pi": {"pi"},
+}
+RESTRICTED_ROLES = {"commercialization_specialist", "ip_lawyer"}
+VIEW_ROLES = {"bd_student", "marketing_student", "marketing_lead", "commercialization_specialist", "ip_lawyer",
+              "leadership", "salesforce_specialist"}
+MAX_NOTE = 2000
+_ACTIONS = ("approve", "return", "resubmit")
+
+
+class WorkflowError(Exception):
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class Transition:
+    from_status: str
+    to_status: str
+    action_type: str
+    note: str
+    returned: bool
+
+
+def _clean_note(note) -> str:
+    text = note.strip() if isinstance(note, str) else ""
+    if len(text) > MAX_NOTE:
+        raise WorkflowError("note_too_long")
+    return text
+
+
+def decide(status, action, *, role, user_id, matter_pi_id, matter_export_status, note="") -> Transition:
+    if status not in STATUSES:
+        raise WorkflowError("invalid_status")
+    if status == CAMPAIGN_READY:
+        raise WorkflowError("terminal")
+    if action not in _ACTIONS:
+        raise WorkflowError("invalid_action")
+    if (status == AI_DRAFT) != (action == "resubmit"):
+        raise WorkflowError("invalid_action")
+
+    tier = "student" if status == AI_DRAFT else status[len("awaiting_"):]
+    if role not in TIER_ROLES[tier]:
+        raise WorkflowError("forbidden")
+    if matter_export_status == "restricted" and role not in RESTRICTED_ROLES:
+        raise WorkflowError("forbidden")
+    if tier == "pi" and user_id != matter_pi_id:
+        raise WorkflowError("not_owner")
+
+    text = _clean_note(note)
+    index = STATUSES.index(status)
+    if action == "resubmit":
+        return Transition(status, INITIAL_STATUS, "deliverable_resubmitted", text, False)
+    if action == "approve":
+        return Transition(status, STATUSES[index + 1], "deliverable_approved", text, False)
+    if not text:
+        raise WorkflowError("note_required")
+    return Transition(status, STATUSES[index - 1], "deliverable_returned", text, True)
+
+
+def can_view(role, user_id, matter_pi_id, export_status) -> bool:
+    if export_status == "restricted":
+        return role in RESTRICTED_ROLES
+    if role == "pi":
+        return user_id == matter_pi_id
+    return role in VIEW_ROLES
+
+
+def statuses_awaiting(role) -> tuple:
+    result = []
+    if role in TIER_ROLES["student"]:
+        result.append(AI_DRAFT)
+    for tier, roles in TIER_ROLES.items():
+        if role in roles:
+            result.append(f"awaiting_{tier}")
+    return tuple(result)
+
+
+def badge(status, returned: bool = False) -> str:
+    if status == CAMPAIGN_READY:
+        return "[Human-Approved]"
+    text = "[AI-Generated Draft] [Unverified]"
+    return text + " [Returned for Revision]" if returned else text
+
+
+def dispatch_blocked_reasons(status, *, export_status, disclosure_declared, wellspring_id,
+                             disclosure_verified) -> List[str]:
+    reasons = []
+    if status != CAMPAIGN_READY:
+        reasons.append("not_approved")
+    if export_status != "clear":
+        reasons.append("export_unverified")
+    if disclosure_declared == "post_disclosure" and not (wellspring_id and disclosure_verified):
+        reasons.append("disclosure_conflict")
+    return reasons

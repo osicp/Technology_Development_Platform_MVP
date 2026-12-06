@@ -32,6 +32,14 @@
   .muted { color:var(--muted); }
   .users form { display:inline-block; margin:4px 4px 4px 0; }
   table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }
+  table.facts th { width:38%; font-weight:600; color:var(--muted); vertical-align:top; }
+  table.facts td { overflow-wrap:anywhere; }
+  ol.steps { list-style:none; padding:0; margin:8px 0; }
+  ol.steps li.step { display:flex; justify-content:space-between; gap:12px; padding:8px 10px; border-bottom:1px solid var(--line); font-size:14px; }
+  ol.steps .state-text { font-size:13px; color:var(--muted); white-space:nowrap; }
+  ol.steps li.done .state-text { color:var(--ok); font-weight:600; }
+  ol.steps li.current { background:var(--brand); color:#fff; border-radius:6px; }
+  ol.steps li.current .state-text { color:#fff; font-weight:600; }
   ol.progress { list-style:none; padding:0; display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
   ol.progress li { padding:4px 10px; border-radius:999px; border:1px solid var(--line); font-size:13px; color:var(--muted); }
   ol.progress li.done { background:var(--okbg); color:var(--ok); border-color:var(--ok); }

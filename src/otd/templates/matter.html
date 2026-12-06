@@ -6,12 +6,23 @@
   <p class="muted">State: {{ info.lifecycle_state }} · Disclosure declared: {{ info.disclosure_declared }} ·
     Export status: {{ info.export_status }} ·
     Wellspring ID: {% if info.wellspring_id %}{{ info.wellspring_id }}{% else %}Pending Wellspring API Sync{% endif %}</p>
+  {% if can_set_export %}
+  <form method="post" action="/matters/{{ info.matter_uuid }}/export-status">
+    <label for="export_status">Export-control status (Commercialization Specialist and IP Lawyer only)</label>
+    <select id="export_status" name="export_status">
+      <option value="clear"{% if info.export_status == "clear" %} selected{% endif %}>clear</option>
+      <option value="restricted"{% if info.export_status == "restricted" %} selected{% endif %}>restricted (hidden from everyone else)</option>
+    </select>
+    <p><button type="submit">Update export status</button></p>
+  </form>
+  {% endif %}
 </div>
 
 {% for d in detail.deliverables %}
 <div class="card">
   <h2>{{ d.title }} <span class="muted">({{ d.kind }}, {{ d.team }} team)</span></h2>
   <p><strong>{{ d.badge }}</strong></p>
+  <p><strong>Waiting on: {{ d.waiting_on }}</strong> <span class="muted">· Last activity: {{ d.last_activity_at }}</span></p>
   <ol class="progress" aria-label="Review progress">
     {% for label, state in d.progress %}<li class="{{ state }}"{% if state == "current" %} aria-current="step"{% endif %}>{{ label }}</li>{% endfor %}
   </ol>

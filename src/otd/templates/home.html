@@ -5,4 +5,16 @@
   <h1>Welcome, {{ user.display_name }}</h1>
   <p class="muted">Signed in as <strong>{{ user.role }}</strong>. The tabs above show only what this role may use; the server enforces the same rules on every page.</p>
 </div>
+{% if cards %}
+<div class="card">
+  <h2>At a glance</h2>
+  <ul>{% for c in cards %}<li>{{ c }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% if shortcuts %}
+<div class="card">
+  <h2>Shortcuts</h2>
+  <p>{% for label, path in shortcuts %}<a href="{{ path }}">{{ label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+</div>
+{% endif %}
 {% endblock %}

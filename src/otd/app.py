@@ -14,7 +14,7 @@ from otd.config import Settings
 from otd.db import check_database
 from otd.intake import ACCEPTED, BLOCKED
 from otd.rbac import PATH_PERMISSIONS, can, nav_for
-from otd.review import WorkflowError, available_actions, progress
+from otd.review import WorkflowError, available_actions, progress, waiting_on
 from otd.repo import MySqlRepo
 from otd.session import sign, verify
 
@@ -127,7 +127,18 @@ def create_app(settings: Settings, db_check: Optional[Callable[[], bool]] = None
     @app.get("/")
     async def home(request: Request):
         user, early = await authorize(request, None)
-        return early or page(user, "home.html", path="/")
+        if early:
+            return early
+        cards = []
+        if can(user.role, "queue.view"):
+            waiting = await run_in_threadpool(repo.get_queue, user)
+            cards.append(f"Waiting for your review: {len(waiting)}")
+        if can(user.role, "matters.view_own") or can(user.role, "matters.view_all"):
+            visible = await run_in_threadpool(repo.list_matters, user)
+            label = "Your matters" if can(user.role, "matters.view_own") else "Matters you can see"
+            cards.append(f"{label}: {len(visible)}")
+        shortcuts = [(label, path) for label, path in nav_for(user.role) if path != "/"]
+        return page(user, "home.html", path="/", cards=cards, shortcuts=shortcuts)
 
     @app.get("/intake")
     async def intake_form(request: Request):
@@ -178,8 +189,27 @@ def create_app(settings: Settings, db_check: Optional[Callable[[], bool]] = None
                 matter_export_status=info["export_status"], team=item["team"])
             item["progress"] = progress(item["review_status"])
             item["reasons"] = [REASON_TEXT.get(r, r) for r in item["blocked_reasons"]]
+            item["waiting_on"] = waiting_on(item["review_status"], item["team"])
         return page(user, "matter.html", path="/matters", detail=detail, info=info,
-                    can_draft=can(user.role, "deliverable.create"))
+                    can_draft=can(user.role, "deliverable.create"),
+                    can_set_export=can(user.role, "export.set"))
+
+    @app.post("/matters/{matter_uuid}/export-status")
+    async def export_status(request: Request, matter_uuid: str):
+        user, early = await authorize(request, "export.set")
+        if early:
+            return early
+        if not UUID_RE.fullmatch(matter_uuid):
+            return error_page(user, "not_found", "/matters")
+        form = await request.form()
+        status = form.get("export_status")
+        if status not in ("clear", "restricted"):
+            return error_page(user, "invalid", "/matters")
+        try:
+            await run_in_threadpool(repo.set_export_status, user, matter_uuid, status)
+        except WorkflowError as exc:
+            return error_page(user, exc.code, "/matters")
+        return RedirectResponse(f"/matters/{matter_uuid}", status_code=303)
 
     @app.post("/matters/{matter_uuid}/deliverables")
     async def add_deliverable(request: Request, matter_uuid: str):

@@ -10,6 +10,7 @@ import uuid
 from typing import Optional
 
 from otd.level1 import scan_fields
+from otd.rbac import can
 from otd.review import (TIER_ROLES, WorkflowError, badge, can_view, decide, dispatch_blocked_reasons,
                         statuses_awaiting, team_of_role)
 
@@ -159,3 +160,32 @@ def matter_detail(conn, user, matter_uuid) -> Optional[dict]:
         cur.execute(sql, params)
         audit = _dicts(cur)
     return {"matter": matter, "deliverables": deliverables, "audit": audit}
+
+
+EXPORT_CHOICES = ("clear", "restricted")
+
+
+def set_export_status(conn, user, matter_uuid, status) -> None:
+    """Only the Commercialization Specialist and IP Lawyer decide export status (FR-FLAG-05). Audit-logged."""
+    if not can(user.role, "export.set"):
+        raise WorkflowError("forbidden")
+    if status not in EXPORT_CHOICES:
+        raise WorkflowError("invalid")
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT tracking_code, pi_user_id, export_status FROM matter WHERE matter_uuid = %s",
+                        (matter_uuid,))
+            row = cur.fetchone()
+            if row is None or not can_view(user.role, user.user_id, row[1], row[2]):
+                raise WorkflowError("not_found")
+            code, _, old = row
+            cur.execute("UPDATE matter SET export_status = %s, last_activity_at = NOW(3) WHERE matter_uuid = %s",
+                        (status, matter_uuid))
+            cur.execute(
+                "INSERT INTO audit_log (actor_user_id, action_type, entity_type, entity_id, field_changed, "
+                "old_value_masked, new_value_masked) VALUES (%s, 'export_status_changed', 'matter', %s, "
+                "'export_status', %s, %s)", (user.user_id, code, old, status))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise

@@ -7,7 +7,8 @@ from typing import Optional
 from otd.db import connect
 from otd.intake import ConceptUser, SubmissionResult, process_submission
 from otd.tracking import OTHER
-from otd.workflow import apply_decision, create_deliverable, matter_detail, matters_for, queue_for
+from otd.workflow import (apply_decision, create_deliverable, matter_detail, matters_for, queue_for,
+                          set_export_status)
 
 
 @dataclass(frozen=True)
@@ -82,3 +83,6 @@ class MySqlRepo:
 
     def create_deliverable(self, user, matter_uuid, kind, title, body):
         return self._run(create_deliverable, user, matter_uuid, kind, title, body)
+
+    def set_export_status(self, user, matter_uuid, status):
+        return self._run(set_export_status, user, matter_uuid, status)

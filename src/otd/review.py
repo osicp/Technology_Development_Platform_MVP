@@ -132,8 +132,8 @@ def dispatch_blocked_reasons(status, *, export_status, disclosure_declared, well
     return reasons
 
 
-PROGRESS_STEPS = (("AI Draft", AI_DRAFT), ("Student", "awaiting_student"), ("Team Lead", "awaiting_lead"),
-                  ("Research Commercialization Specialist", "awaiting_chris"), ("IP Lawyer", "awaiting_dana"),
+PROGRESS_STEPS = (("AI Draft", AI_DRAFT), ("Staff Review", "awaiting_student"), ("Lead Review", "awaiting_lead"),
+                  ("Commercialization Specialist", "awaiting_chris"), ("IP Lawyer", "awaiting_dana"),
                   ("PI", "awaiting_pi"), ("Campaign Ready", CAMPAIGN_READY))
 
 
@@ -166,3 +166,20 @@ def progress(status) -> list:
             state = "pending"
         result.append((label, state))
     return result
+
+
+_TEAM_LABEL = {"bd": "BD", "marketing": "Marketing"}
+
+
+def waiting_on(status, team) -> str:
+    """Plain-language holder of a deliverable, for the detail page."""
+    label = _TEAM_LABEL.get(team, str(team))
+    return {
+        AI_DRAFT: "Revision by staff (returned)",
+        "awaiting_student": f"Staff review ({label})",
+        "awaiting_lead": f"Lead review ({label} Lead)",
+        "awaiting_chris": "Commercialization Specialist",
+        "awaiting_dana": "IP Lawyer",
+        "awaiting_pi": "PI",
+        CAMPAIGN_READY: "Complete",
+    }.get(status, "Unknown")

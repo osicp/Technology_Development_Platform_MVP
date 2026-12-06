@@ -18,8 +18,8 @@ PERMISSIONS = {
     "marketing_lead": {"queue.view", "matters.view_all"},
     "salesforce_specialist": {"matters.view_all", "sync.view"},
     "it_support": {"triage.view"},
-    "commercialization_specialist": {"queue.view", "matters.view_all", "holds.view"},
-    "ip_lawyer": {"queue.view", "matters.view_all", "holds.view"},
+    "commercialization_specialist": {"queue.view", "matters.view_all", "holds.view", "export.set"},
+    "ip_lawyer": {"queue.view", "matters.view_all", "holds.view", "export.set"},
     "leadership": {"dashboard.view", "matters.view_all"},
     "mentor": set(),
 }

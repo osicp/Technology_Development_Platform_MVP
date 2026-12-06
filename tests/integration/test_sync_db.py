@@ -1,6 +1,7 @@
 """Slice 11b against real MySQL: read-only Salesforce sync (FR-Extraction-03, FR-FLAG-04, FR-Compliance-02 inputs)."""
 import itertools
 import time
+import uuid
 from dataclasses import replace
 from datetime import datetime, timedelta
 
@@ -16,6 +17,13 @@ from .test_schema import NO_COLUMN_PRIV, NO_TABLE_PRIV  # noqa: E402
 
 pytestmark = pytest.mark.integration
 _days = itertools.count(1)
+_RUN = uuid.uuid4().hex[:8].upper()  # wellspring_id is unique table-wide, so each test run needs its own IDs
+
+
+def ws(n):
+    return f"WS-{_RUN}-{n:04d}"
+
+
 _BASE = datetime(2200, 1, 1, 12, 0, 0) + timedelta(days=(int(time.time()) // 60 % 4000) * 40)
 USER = "00000000-0000-4000-8000-000000000005"  # synthetic Salesforce Specialist
 
@@ -66,31 +74,31 @@ def reasons(conn, sf_id):
 def test_sync_populates_wellspring_id_and_timestamp(conn_factory, settings):
     app, sync = conn_factory("app"), conn_factory("sync")
     mid, code = matter_with_code(app)
-    result = run_sync(sync, FakeClient(disclosures=[disclosure(code, "WS-2100-0001")]), settings, "manual",
+    result = run_sync(sync, FakeClient(disclosures=[disclosure(code, ws(1))]), settings, "manual",
                       now=day(), actor_user_id=USER)
     assert result.status == "ok" and result.matters_updated == 1 and result.calls == 2
-    assert wellspring_of(app, mid) == "WS-2100-0001"
+    assert wellspring_of(app, mid) == ws(1)
     assert scalar(app, "SELECT wellspring_synced_at IS NOT NULL FROM matter WHERE matter_uuid = %s", (mid,)) == 1
 
 
 def test_resync_of_the_same_value_changes_nothing_and_raises_no_flag(conn_factory, settings):
     app, sync = conn_factory("app"), conn_factory("sync")
     mid, code = matter_with_code(app)
-    client = FakeClient(disclosures=[disclosure(code, "WS-2100-0002", "a01R")])
+    client = FakeClient(disclosures=[disclosure(code, ws(2), "a01R")])
     run_sync(sync, client, settings, "scheduled", now=day())
     again = run_sync(sync, client, settings, "scheduled", now=day())
-    assert again.status == "ok" and again.matters_updated == 0 and wellspring_of(app, mid) == "WS-2100-0002"
+    assert again.status == "ok" and again.matters_updated == 0 and wellspring_of(app, mid) == ws(2)
     assert open_flags(app, "a01R") == 0
 
 
 def test_a_different_id_never_overwrites_an_existing_one(conn_factory, settings):
     app, sync = conn_factory("app"), conn_factory("sync")
     mid, code = matter_with_code(app)
-    run_sync(sync, FakeClient(disclosures=[disclosure(code, "WS-2100-0003", "a01C")]), settings, "scheduled",
+    run_sync(sync, FakeClient(disclosures=[disclosure(code, ws(3), "a01C")]), settings, "scheduled",
              now=day())
-    result = run_sync(sync, FakeClient(disclosures=[disclosure(code, "WS-2100-9999", "a01C")]), settings,
+    result = run_sync(sync, FakeClient(disclosures=[disclosure(code, ws(9999), "a01C")]), settings,
                       "scheduled", now=day())
-    assert result.matters_updated == 0 and wellspring_of(app, mid) == "WS-2100-0003"
+    assert result.matters_updated == 0 and wellspring_of(app, mid) == ws(3)
     assert reasons(app, "a01C") == ["wellspring_conflict"]
 
 
@@ -98,17 +106,17 @@ def test_an_id_already_used_by_another_matter_is_flagged_not_applied(conn_factor
     app, sync = conn_factory("app"), conn_factory("sync")
     mid1, code1 = matter_with_code(app)
     mid2, code2 = matter_with_code(app)
-    run_sync(sync, FakeClient(disclosures=[disclosure(code1, "WS-2100-0004", "a01D1")]), settings, "scheduled",
+    run_sync(sync, FakeClient(disclosures=[disclosure(code1, ws(4), "a01D1")]), settings, "scheduled",
              now=day())
-    result = run_sync(sync, FakeClient(disclosures=[disclosure(code2, "WS-2100-0004", "a01D2")]), settings,
+    result = run_sync(sync, FakeClient(disclosures=[disclosure(code2, ws(4), "a01D2")]), settings,
                       "scheduled", now=day())
-    assert result.status == "ok" and wellspring_of(app, mid2) is None and wellspring_of(app, mid1) == "WS-2100-0004"
+    assert result.status == "ok" and wellspring_of(app, mid2) is None and wellspring_of(app, mid1) == ws(4)
     assert reasons(app, "a01D2") == ["duplicate_wellspring_id"]
 
 
 def test_a_tracking_code_with_no_matter_is_flagged(conn_factory, settings):
     app, sync = conn_factory("app"), conn_factory("sync")
-    run_sync(sync, FakeClient(disclosures=[disclosure("2100-ENGR-9999", "WS-2100-0005", "a01N")]), settings,
+    run_sync(sync, FakeClient(disclosures=[disclosure("2100-ENGR-9999", ws(5), "a01N")]), settings,
              "scheduled", now=day())
     assert reasons(app, "a01N") == ["no_matching_matter"]
 
@@ -169,7 +177,7 @@ def test_the_daily_call_budget_stops_further_runs(conn_factory, settings):
 def test_a_failing_provider_records_a_failed_run_and_changes_nothing(conn_factory, settings):
     app, sync = conn_factory("app"), conn_factory("sync")
     mid, code = matter_with_code(app)
-    client = FakeClient(disclosures=[disclosure(code, "WS-2100-0006")], error="unreachable")
+    client = FakeClient(disclosures=[disclosure(code, ws(6))], error="unreachable")
     result = run_sync(sync, client, settings, "scheduled", now=day())
     assert result.status == "failed" and result.reason == "unreachable" and result.calls == 1
     assert wellspring_of(app, mid) is None
@@ -224,7 +232,7 @@ def test_sync_status_summarizes_the_last_run_budget_flags_and_cache(conn_factory
     app, sync = conn_factory("app"), conn_factory("sync")
     start = day()
     run_sync(sync, FakeClient(contacts=[contact("003T-S1"), contact("003T-S2", account="SSN 123-45-6789")],
-                              disclosures=[disclosure("2100-ENGR-9998", "WS-2100-0007", "a01S")]),
+                              disclosures=[disclosure("2100-ENGR-9998", ws(7), "a01S")]),
              settings, "manual", now=start, actor_user_id=USER)
     status = sync_status(app, settings, now=start + timedelta(minutes=5))
     assert status["enabled"] == settings.sync_enabled and status["budget"] == settings.sync_daily_call_budget

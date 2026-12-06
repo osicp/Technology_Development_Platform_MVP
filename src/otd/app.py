@@ -174,9 +174,12 @@ def create_app(settings: Settings, db_check: Optional[Callable[[], bool]] = None
             return page(user, "intake.html", 422, "/intake", errors={}, blocked=result)
         return page(user, "intake.html", 422, "/intake", errors=dict(result.errors), blocked=None)
 
-    def error_page(user, code, path=""):
+    def error_page(user, code, path="", detail=""):
         status = ERROR_STATUS.get(code, 400)
-        return page(user, "error.html", status, path, message=ERROR_TEXT.get(code, "The request could not be completed."))
+        message = ERROR_TEXT.get(code, "The request could not be completed.")
+        if code == "ai_manual" and detail:  # a short safe phrase from the adapter, never text or keys
+            message = f"AI drafting is not available ({detail}), so write the draft by hand below."
+        return page(user, "error.html", status, path, message=message)
 
     @app.get("/matters")
     async def matters(request: Request):
@@ -259,7 +262,7 @@ def create_app(settings: Settings, db_check: Optional[Callable[[], bool]] = None
         try:
             await run_in_threadpool(repo.generate_ai_draft, user, matter_uuid, kind)
         except WorkflowError as exc:
-            return error_page(user, exc.code, f"/matters/{matter_uuid}")
+            return error_page(user, exc.code, f"/matters/{matter_uuid}", exc.detail)
         return RedirectResponse(f"/matters/{matter_uuid}", status_code=303)
 
     @app.post("/deliverables/{deliverable_id}/decision")

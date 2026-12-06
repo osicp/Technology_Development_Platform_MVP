@@ -1,6 +1,8 @@
 """AI drafting adapter (FR-AI-DRAFT). Standard library only.
 
 Fail-closed: the model is called only when Settings.effective_ai_mode == "real" (attestation flag AND API key).
+Two wire formats: OpenAI-compatible chat completions when AI_API_URL is set (the campus provider), otherwise the
+Anthropic Messages API.
 Only the five project-description fields are sent, never the inventor bio. The input is re-scanned for Level 1
 data before the call and the output is scanned before it is returned. Every failure falls back to manual
 drafting. Results carry a reason code, never submitted text. The transport is injectable for tests.
@@ -8,6 +10,7 @@ drafting. Results carry a reason code, never submitted text. The transport is in
 from __future__ import annotations
 
 import json
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Optional
@@ -16,7 +19,8 @@ from otd.level1 import scan_fields
 
 API_URL = "https://api.anthropic.com/v1/messages"
 API_VERSION = "2023-06-01"
-TIMEOUT_SECONDS = 30
+TIMEOUT_SECONDS = 60
+USER_AGENT = "otd-prototype/0.1"
 MAX_TOKENS = 1500
 MAX_OUTPUT_CHARS = 20_000
 AI_FIELDS = ("problem_statement", "solution_brief", "technical_description", "competitive_advantage",
@@ -35,38 +39,77 @@ SYSTEM = (
 )
 
 
+REASON_DETAIL = {
+    "not_enabled": "AI drafting is switched off",
+    "invalid_kind": "unknown draft type",
+    "sensitive_input": "the project text contains data that must not be sent to an AI model",
+    "empty_output": "the model returned no text",
+    "sensitive_output": "the model output contained data that is not allowed, so it was discarded",
+}
+
+
 @dataclass(frozen=True)
 class AiResult:
     mode: str                 # "real" (draft produced) or "manual" (write it by hand)
     reason: str = ""          # why manual: not_enabled, invalid_kind, sensitive_input, unavailable, ...
+    detail: str = ""          # short safe phrase for the person; never submitted text, output or keys
     title: str = ""
     body: str = ""
 
 
-def _manual(reason: str) -> AiResult:
-    return AiResult(mode="manual", reason=reason)
+def _manual(reason: str, detail: str = "") -> AiResult:
+    return AiResult(mode="manual", reason=reason, detail=detail or REASON_DETAIL.get(reason, reason))
 
 
-def build_request(kind: str, fields: Mapping[str, Any], model: str) -> dict:
+def _describe(exc: Exception) -> str:
+    if isinstance(exc, urllib.error.HTTPError):
+        return f"provider returned HTTP {exc.code}"
+    if isinstance(exc, TimeoutError):
+        return "provider timed out"
+    if isinstance(exc, urllib.error.URLError):
+        return "could not reach provider"
+    return "unexpected provider reply"
+
+
+def build_request(kind: str, fields: Mapping[str, Any], model: str, style: str = "anthropic") -> dict:
     _, ask = KINDS[kind]
     lines = [f"<{name}>{str(fields.get(name) or '').strip()}</{name}>" for name in AI_FIELDS]
     prompt = f"Write {ask}.\n<project>\n" + "\n".join(lines) + "\n</project>"
+    if style == "openai":
+        return {"model": model, "max_tokens": MAX_TOKENS,
+                "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}]}
     return {"model": model, "max_tokens": MAX_TOKENS, "system": SYSTEM,
             "messages": [{"role": "user", "content": prompt}]}
 
 
+def _post(url: str, headers: Mapping[str, str], payload: dict) -> Any:
+    req = urllib.request.Request(
+        url, data=json.dumps(payload).encode("utf-8"), method="POST",
+        headers={"Content-Type": "application/json", "User-Agent": USER_AGENT, **headers})
+    with urllib.request.urlopen(req, timeout=TIMEOUT_SECONDS) as resp:  # noqa: S310 (https enforced by config)
+        return json.loads(resp.read().decode("utf-8"))
+
+
 def anthropic_transport(api_key: str) -> Callable[[dict], Any]:
-    def send(payload: dict) -> Any:
-        req = urllib.request.Request(
-            API_URL, data=json.dumps(payload).encode("utf-8"), method="POST",
-            headers={"content-type": "application/json", "x-api-key": api_key, "anthropic-version": API_VERSION})
-        with urllib.request.urlopen(req, timeout=TIMEOUT_SECONDS) as resp:  # noqa: S310 (fixed https URL)
-            return json.loads(resp.read().decode("utf-8"))
-    return send
+    return lambda payload: _post(API_URL, {"x-api-key": api_key, "anthropic-version": API_VERSION}, payload)
 
 
-def _text_of(reply: Any) -> str:
-    if not isinstance(reply, dict) or not isinstance(reply.get("content"), list):
+def openai_transport(url: str, api_key: str) -> Callable[[dict], Any]:
+    return lambda payload: _post(url, {"Authorization": f"Bearer {api_key}"}, payload)
+
+
+def _text_of(reply: Any, style: str) -> str:
+    if not isinstance(reply, dict):
+        raise ValueError("unexpected reply")
+    if style == "openai":
+        choices = reply.get("choices")
+        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+            raise ValueError("unexpected reply")
+        content = (choices[0].get("message") or {}).get("content")
+        if not isinstance(content, str):
+            raise ValueError("unexpected reply")
+        return content.strip()
+    if not isinstance(reply.get("content"), list):
         raise ValueError("unexpected reply")
     parts = [b.get("text", "") for b in reply["content"] if isinstance(b, dict) and b.get("type") == "text"]
     return "".join(p for p in parts if isinstance(p, str)).strip()
@@ -80,11 +123,13 @@ def generate_draft(settings, kind: str, fields: Mapping[str, Any],
         return _manual("invalid_kind")
     if scan_fields({n: str(fields.get(n) or "") for n in AI_FIELDS}).blocked:
         return _manual("sensitive_input")
-    send = transport or anthropic_transport(settings.ai_api_key)
+    style = "openai" if settings.ai_api_url else "anthropic"
+    send = transport or (openai_transport(settings.ai_api_url, settings.ai_api_key) if style == "openai"
+                         else anthropic_transport(settings.ai_api_key))
     try:
-        text = _text_of(send(build_request(kind, fields, settings.ai_model)))
-    except Exception:  # network, HTTP, JSON or shape problems: never surface details, never retry silently
-        return _manual("unavailable")
+        text = _text_of(send(build_request(kind, fields, settings.ai_model, style)), style)
+    except Exception as exc:  # network, HTTP, JSON or shape problems: report a safe phrase, never details
+        return _manual("unavailable", _describe(exc))
     if not text:
         return _manual("empty_output")
     text = text[:MAX_OUTPUT_CHARS]

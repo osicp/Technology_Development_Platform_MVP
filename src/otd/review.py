@@ -32,9 +32,10 @@ _ACTIONS = ("approve", "return", "resubmit")
 
 
 class WorkflowError(Exception):
-    def __init__(self, code: str):
+    def __init__(self, code: str, detail: str = ""):
         super().__init__(code)
         self.code = code
+        self.detail = detail  # short, safe phrase for the person; never submitted text
 
 
 @dataclass(frozen=True)

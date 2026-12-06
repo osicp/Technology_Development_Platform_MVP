@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Mapping
+from urllib.parse import urlparse
 
 PLACEHOLDER = "change-me"
 _REQUIRED = (
@@ -36,6 +37,14 @@ def _int(env: Mapping[str, str], name: str, default: int, minimum: int = 1) -> i
     return value
 
 
+def _https_url(env: Mapping[str, str], name: str) -> str:
+    """Optional https URL ('' when unset). Anything else fails closed so a key is never sent in clear text."""
+    value = (env.get(name) or "").strip()
+    if value and not (value.startswith("https://") and urlparse(value).netloc):
+        raise ConfigError(f"{name} must be an https:// URL, got {value!r}")
+    return value
+
+
 @dataclass(frozen=True)
 class Settings:
     mysql_host: str
@@ -50,6 +59,7 @@ class Settings:
     ai_mode: str
     ai_attestation_verified: bool
     ai_model: str
+    ai_api_url: str
     sfdc_mock_url: str
     # Secrets are excluded from repr so they never reach logs.
     _db_users: dict = field(repr=False)
@@ -83,6 +93,7 @@ class Settings:
             ai_mode=ai_mode,
             ai_attestation_verified=env.get("AI_ATTESTATION_VERIFIED", "false").lower() == "true",
             ai_model=env.get("AI_MODEL", ""),
+            ai_api_url=_https_url(env, "AI_API_URL"),
             sfdc_mock_url=env.get("SFDC_MOCK_URL", "http://localhost:8081"),
             _db_users={**{r: env[f"DB_{r.upper()}_USER"] for r in _DB_ROLES}, "admin": "root"},
             _db_passwords={

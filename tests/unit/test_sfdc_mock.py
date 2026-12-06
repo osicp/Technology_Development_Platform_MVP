@@ -97,3 +97,28 @@ def test_server_counts_authorized_get_calls_and_records_methods(server):
     call(server, "GET", "/api/v1/contacts", token="bad")
     call(server, "POST", "/api/v1/contacts")
     assert server.call_count == 1 and "POST" in server.methods and server.methods.count("GET") == 2
+
+
+# ---- command line: friendly errors instead of tracebacks --------------------------------------
+def test_cli_set_wellspring_succeeds_and_confirms(tmp_path, capsys):
+    from otd.sfdc_mock import main
+    path = tmp_path / "sfdc.json"
+    assert main(["set-wellspring", "2026-ENGR-0004", "WS-2026-0001", "--data", str(path)]) == 0
+    assert "WS-2026-0001" in capsys.readouterr().out and path.exists()
+
+
+def test_cli_explains_a_bad_tracking_code_in_plain_words(tmp_path, capsys):
+    from otd.sfdc_mock import main
+    path = tmp_path / "sfdc.json"
+    assert main(["set-wellspring", "2026-ENGR-004", "WS-2026-0001", "--data", str(path)]) == 2
+    err = capsys.readouterr().err
+    assert "Traceback" not in err and "tracking code" in err.lower() and "2026-ENGR-0001" in err
+    assert not path.exists()
+
+
+def test_cli_explains_a_bad_wellspring_id_in_plain_words(tmp_path, capsys):
+    from otd.sfdc_mock import main
+    path = tmp_path / "sfdc.json"
+    assert main(["set-wellspring", "2026-ENGR-0004", "bad id!", "--data", str(path)]) == 2
+    err = capsys.readouterr().err
+    assert "wellspring id" in err.lower() and "WS-2026-0001" in err and not path.exists()

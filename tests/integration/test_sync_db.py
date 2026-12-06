@@ -121,7 +121,7 @@ def test_contacts_are_cached_and_level1_contacts_are_discarded_and_flagged(conn_
     assert scalar(app, "SELECT email FROM crm_contact WHERE sf_id = '003T-OK'") == "alex@example.invalid"
     assert scalar(app, "SELECT COUNT(*) FROM crm_contact WHERE sf_id = '003T-BAD'") == 0
     assert reasons(app, "003T-BAD") == ["level1_data"]
-    stored = scalar(app, "SELECT COUNT(*) FROM sync_flag WHERE sf_id = '003T-BAD' AND reason LIKE '%123%'")
+    stored = scalar(app, "SELECT COUNT(*) FROM sync_flag WHERE sf_id = '003T-BAD' AND LOCATE('123', reason) > 0")
     assert stored == 0  # flags carry the Salesforce ID and a reason, never the content
 
 

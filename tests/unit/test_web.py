@@ -30,7 +30,7 @@ class FakeRepo:
             college_code="ENGR", email=f"{role}@example.invalid") for i, role in enumerate(ROLES)}
         self.users["xss"] = User("xss", "<script>alert(1)</script>", "pi", "ENGR", "x@example.invalid")
         self.calls, self.decisions, self.created, self.workflow_error = [], [], [], None
-        self.export_calls = []
+        self.export_calls, self.ai_calls = [], []
         self.result = SubmissionResult(status=ACCEPTED, tracking_code="2099-ENGR-0001", matter_uuid="m")
         self.matters = [{"matter_uuid": MID, "tracking_code": "2099-ENGR-0042", "title": "Synthetic water sensor",
                          "lifecycle_state": "concept_submitted", "export_status": "unknown",
@@ -94,6 +94,12 @@ class FakeRepo:
         if self.workflow_error:
             raise WorkflowError(self.workflow_error)
         return "new-deliverable"
+
+    def generate_ai_draft(self, user, matter_uuid, kind):
+        self.ai_calls.append((user.role, matter_uuid, kind))
+        if self.workflow_error:
+            raise WorkflowError(self.workflow_error)
+        return "ai-deliverable"
 
 
 MID = "11111111-1111-4111-8111-111111111111"
@@ -612,3 +618,37 @@ def test_matter_card_description_falls_back_when_there_is_no_submission(make_cli
     repo.detail["submission"] = None
     left, _, _ = _columns(detail_page(make_client, "bd_lead").text)
     assert "No description provided" in left
+
+
+# ---- slice 9: AI drafting ---------------------------------------------------------------------
+def test_ai_draft_button_appears_only_for_student_roles(make_client):
+    action = f'action="/matters/{MID}/ai-draft"'
+    assert action in detail_page(make_client, "bd_student").text
+    assert "Generate AI draft" in detail_page(make_client, "marketing_student").text
+    for role in ("bd_lead", "pi", "ip_lawyer"):
+        assert action not in detail_page(make_client, role).text, role
+
+
+def test_student_can_request_an_ai_draft(make_client, repo):
+    r = make_client("bd_student").post(f"/matters/{MID}/ai-draft", data={"kind": "keyword_list"})
+    assert r.status_code == 303 and r.headers["location"] == f"/matters/{MID}"
+    assert repo.ai_calls == [("bd_student", MID, "keyword_list")]
+
+
+def test_only_students_can_request_ai_drafts(make_client, repo):
+    for role in ("bd_lead", "pi", "ip_lawyer", "leadership"):
+        assert make_client(role).post(f"/matters/{MID}/ai-draft", data={"kind": "keyword_list"}).status_code == 403
+    assert repo.ai_calls == []
+
+
+def test_ai_draft_rejects_unknown_kinds_and_bad_ids(make_client, repo):
+    client = make_client("bd_student")
+    assert client.post(f"/matters/{MID}/ai-draft", data={"kind": "poem"}).status_code == 422
+    assert client.post("/matters/not-a-uuid/ai-draft", data={"kind": "keyword_list"}).status_code == 404
+    assert repo.ai_calls == []
+
+
+def test_manual_mode_tells_the_student_to_write_the_draft_by_hand(make_client, repo):
+    repo.workflow_error = "ai_manual"
+    r = make_client("bd_student").post(f"/matters/{MID}/ai-draft", data={"kind": "commercial_summary"})
+    assert r.status_code == 409 and "by hand" in r.text.lower()

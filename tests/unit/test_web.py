@@ -452,12 +452,13 @@ def test_matter_list_tolerates_rows_without_a_card(make_client, repo):
 
 
 def test_matter_page_header_shows_last_action_with_a_role_label(make_client):
-    assert "Last action: BD staff, 2 days ago" in detail_page(make_client, "pi").text
+    left, _, _ = _columns(detail_page(make_client, "pi").text)
+    assert '<th scope="row">Last action</th>' in left and "BD staff, 2 days ago" in left
 
 
 def test_matter_page_has_a_matter_level_progress_bar(make_client):
     body = detail_page(make_client, "pi").text
-    assert "Where this matter stands" in body
+    assert "<h2>Progress</h2>" in body
     for label in ("Concept Submitted", "AI Draft", "Staff Review", "Lead Review", "Commercialization Specialist",
                   "IP Lawyer", "PI", "Campaign Ready"):
         assert label in body, label
@@ -547,7 +548,7 @@ def test_matter_page_has_left_main_and_right_columns_in_that_order(make_client):
 
 def test_left_column_has_only_the_matter_card_and_progress_bar(make_client):
     left, _, _ = _columns(detail_page(make_client, "bd_lead").text)
-    assert "2099-ENGR-0042" in left and "Where this matter stands" in left
+    assert "2099-ENGR-0042" in left and "<h2>Progress</h2>" in left
     for other in ("Audit trail", "Required items", "Documents", "Draft summary title", "Add a draft"):
         assert other not in left, other
 
@@ -555,7 +556,7 @@ def test_left_column_has_only_the_matter_card_and_progress_bar(make_client):
 def test_right_column_has_only_the_audit_trail(make_client):
     _, _, right = _columns(detail_page(make_client, "bd_lead").text)
     assert "Audit trail" in right and "deliverable_created" in right
-    for other in ("Required items", "Where this matter stands", "Documents", "Draft summary title"):
+    for other in ("Required items", "<h2>Progress</h2>", "Documents", "Draft summary title"):
         assert other not in right, other
 
 
@@ -563,7 +564,7 @@ def test_main_column_has_everything_else(make_client):
     _, main, _ = _columns(detail_page(make_client, "bd_student").text)
     for text in ("Required items", "Draft summary title", "Documents", "Add a draft deliverable"):
         assert text in main, text
-    for other in ("Audit trail", "Where this matter stands"):
+    for other in ("Audit trail", "<h2>Progress</h2>"):
         assert other not in main, other
 
 
@@ -571,3 +572,28 @@ def test_three_column_layout_applies_to_every_role_that_opens_a_matter(make_clie
     for role in ("pi", "ip_lawyer", "leadership"):
         body = detail_page(make_client, role).text
         assert 'class="matter-left"' in body and 'class="matter-right"' in body, role
+
+
+def test_matter_card_is_a_table_of_labeled_rows(make_client):
+    left, _, _ = _columns(detail_page(make_client, "bd_lead").text)
+    labels = ["Tracking code", "Title", "Stage", "Waiting on", "Last action", "Disclosure", "Export status",
+              "Wellspring ID"]
+    positions = [left.index(f'<th scope="row">{label}</th>') for label in labels]
+    assert positions == sorted(positions)
+    for value in ("2099-ENGR-0042", "Synthetic water sensor", "Staff Review", "Staff review (BD)",
+                  "Pre-disclosure", "Unknown", "Pending Wellspring API Sync"):
+        assert value in left, value
+    assert "<h1>2099-ENGR-0042 · Synthetic water sensor</h1>" in left
+
+
+def test_progress_is_a_vertical_list_with_one_row_per_step_and_a_state_word(make_client):
+    left, _, _ = _columns(detail_page(make_client, "bd_lead").text)
+    assert "Where this matter stands" not in left and "<h2>Progress</h2>" in left
+    labels = ["Concept Submitted", "AI Draft", "Staff Review", "Lead Review", "Commercialization Specialist",
+              "IP Lawyer", "PI", "Campaign Ready"]
+    steps = left.split('<ol class="steps"', 1)[1]
+    positions = [steps.index(f'<span class="label">{label}</span>') for label in labels]
+    assert positions == sorted(positions)
+    assert 'class="step done"' in steps and 'class="step current"' in steps and 'class="step pending"' in steps
+    for word in ("Done", "Current", "Pending"):
+        assert f'<span class="state-text">{word}</span>' in steps, word

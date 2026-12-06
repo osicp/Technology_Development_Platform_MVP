@@ -186,3 +186,21 @@ def test_openai_provider_without_a_url_is_rejected():
 def test_provider_keys_are_not_in_repr():
     s = Settings.from_env(env(AI_ANTHROPIC_API_KEY="sk-ant-secret", AI_OPENAI_API_KEY="sk-oa-secret"))
     assert "sk-ant-secret" not in repr(s) and "sk-oa-secret" not in repr(s)
+
+
+# ---- slice 11: Salesforce read-only credential ------------------------------------------------
+def test_sfdc_token_defaults_to_empty_and_disables_sync():
+    s = Settings.from_env(GOOD)
+    assert s.sfdc_api_token == "" and s.sync_enabled is False
+
+
+def test_sfdc_token_enables_sync_and_stays_out_of_repr():
+    s = Settings.from_env(env(SFDC_API_TOKEN="  tok-secret-123 "))
+    assert s.sfdc_api_token == "tok-secret-123" and s.sync_enabled is True
+    assert "tok-secret-123" not in repr(s)
+
+
+def test_sfdc_mock_url_must_be_http_or_https():
+    assert Settings.from_env(env(SFDC_MOCK_URL="http://localhost:8081")).sfdc_mock_url == "http://localhost:8081"
+    with pytest.raises(ConfigError, match="SFDC_MOCK_URL"):
+        Settings.from_env(env(SFDC_MOCK_URL="file:///etc/passwd"))

@@ -233,3 +233,48 @@ def test_matter_detail_shows_deliverables_history_and_dispatch_lock(conn_factory
     assert item["review_status"] == CAMPAIGN_READY and len(item["decisions"]) == 5
     assert "export_unverified" in item["blocked_reasons"] and "not_approved" not in item["blocked_reasons"]
     assert item["badge"] == "[Human-Approved]"
+
+
+# ---- export status control (FR-FLAG-05, FR-REPORTING-03) --------------------------------------
+def export_of(conn, mid):
+    return scalar(conn, "SELECT export_status FROM matter WHERE matter_uuid = %s", (mid,))
+
+
+def test_chris_can_clear_export_status_and_the_lock_reason_disappears(conn_factory):
+    from otd.workflow import set_export_status
+    app = conn_factory("app")
+    mid, code = new_matter(app)
+    did = draft(app, mid)
+    for role, action in CHAIN:
+        apply_decision(app, user(role), did, action)
+    before = matter_detail(app, user("bd_lead"), mid)["deliverables"][0]["blocked_reasons"]
+    assert "export_unverified" in before
+    set_export_status(app, user("commercialization_specialist"), mid, "clear")
+    assert export_of(app, mid) == "clear"
+    after = matter_detail(app, user("bd_lead"), mid)["deliverables"][0]["blocked_reasons"]
+    assert after == []
+    assert scalar(app, "SELECT COUNT(*) FROM audit_log WHERE entity_type = 'matter' AND entity_id = %s "
+                       "AND action_type = 'export_status_changed' AND new_value_masked = 'clear'", (code,)) == 1
+
+
+def test_restricting_hides_the_matter_and_only_chris_or_dana_can_undo_it(conn_factory):
+    from otd.workflow import set_export_status
+    app = conn_factory("app")
+    mid, _ = new_matter(app)
+    set_export_status(app, user("ip_lawyer"), mid, "restricted")
+    assert matter_detail(app, user("bd_lead"), mid) is None
+    assert code_of(lambda: set_export_status(app, user("bd_lead"), mid, "clear")) == "forbidden"
+    set_export_status(app, user("commercialization_specialist"), mid, "clear")
+    assert matter_detail(app, user("bd_lead"), mid) is not None
+
+
+def test_export_status_rules_are_enforced(conn_factory):
+    from otd.workflow import set_export_status
+    app = conn_factory("app")
+    mid, _ = new_matter(app)
+    for role in ("bd_student", "bd_lead", "pi", "it_support", "leadership"):
+        assert code_of(lambda: set_export_status(app, user(role), mid, "clear")) == "forbidden", role
+    for bad in ("unknown", "", "CLEAR", None):
+        assert code_of(lambda: set_export_status(app, user("ip_lawyer"), mid, bad)) == "invalid", bad
+    assert code_of(lambda: set_export_status(app, user("ip_lawyer"), "no-such-matter", "clear")) == "not_found"
+    assert export_of(app, mid) == "unknown"

@@ -3,7 +3,7 @@ Chain: AI draft -> Student -> Lead -> Chris -> Dana -> PI -> Campaign Ready; rej
 import pytest
 
 from otd.review import (AI_DRAFT, CAMPAIGN_READY, INITIAL_STATUS, STATUSES, TEAM_ROLES, TIER_ROLES, WorkflowError,
-                        available_actions, badge, can_view, decide, dispatch_blocked_reasons, progress, statuses_awaiting,
+                        available_actions, badge, can_view, decide, dispatch_blocked_reasons, progress, statuses_awaiting, waiting_on,
                         team_of_role)
 from otd.rbac import ROLES
 
@@ -272,7 +272,7 @@ def test_no_actions_when_not_permitted():
 
 def test_progress_marks_done_current_and_pending_steps():
     labels = [label for label, _ in progress("awaiting_lead")]
-    assert labels == ["AI Draft", "Student", "Team Lead", "Research Commercialization Specialist", "IP Lawyer",
+    assert labels == ["AI Draft", "Staff Review", "Lead Review", "Commercialization Specialist", "IP Lawyer",
                       "PI", "Campaign Ready"]
     assert [state for _, state in progress("awaiting_lead")] == ["done", "done", "current"] + ["pending"] * 4
     assert [state for _, state in progress(AI_DRAFT)] == ["current"] + ["pending"] * 6
@@ -282,3 +282,16 @@ def test_progress_marks_done_current_and_pending_steps():
 
 def test_progress_for_unknown_status_is_all_pending():
     assert [state for _, state in progress("bogus")] == ["pending"] * 7
+
+
+def test_waiting_on_names_who_holds_the_deliverable():
+    assert waiting_on("awaiting_student", "bd") == "Staff review (BD)"
+    assert waiting_on("awaiting_student", "marketing") == "Staff review (Marketing)"
+    assert waiting_on("awaiting_lead", "bd") == "Lead review (BD Lead)"
+    assert waiting_on("awaiting_lead", "marketing") == "Lead review (Marketing Lead)"
+    assert waiting_on("awaiting_chris", "bd") == "Commercialization Specialist"
+    assert waiting_on("awaiting_dana", "marketing") == "IP Lawyer"
+    assert waiting_on("awaiting_pi", "bd") == "PI"
+    assert waiting_on(AI_DRAFT, "bd") == "Revision by staff (returned)"
+    assert waiting_on(CAMPAIGN_READY, "bd") == "Complete"
+    assert waiting_on("bogus", "bd") == "Unknown"

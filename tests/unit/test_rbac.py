@@ -76,3 +76,7 @@ def test_team_leads_have_the_same_access_as_each_other():
 
 def test_only_student_roles_may_add_draft_deliverables():
     assert {r for r in ALL_ROLES if can(r, "deliverable.create")} == {"bd_student", "marketing_student"}
+
+
+def test_only_chris_and_dana_may_set_export_status():
+    assert {r for r in ALL_ROLES if can(r, "export.set")} == {"commercialization_specialist", "ip_lawyer"}

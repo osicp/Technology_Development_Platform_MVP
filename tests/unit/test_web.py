@@ -30,6 +30,7 @@ class FakeRepo:
             college_code="ENGR", email=f"{role}@example.invalid") for i, role in enumerate(ROLES)}
         self.users["xss"] = User("xss", "<script>alert(1)</script>", "pi", "ENGR", "x@example.invalid")
         self.calls, self.decisions, self.created, self.workflow_error = [], [], [], None
+        self.export_calls = []
         self.result = SubmissionResult(status=ACCEPTED, tracking_code="2099-ENGR-0001", matter_uuid="m")
         self.matters = [{"matter_uuid": MID, "tracking_code": "2099-ENGR-0042", "title": "Synthetic water sensor",
                          "lifecycle_state": "concept_submitted", "export_status": "unknown"}]
@@ -73,6 +74,11 @@ class FakeRepo:
 
     def apply_decision(self, user, deliverable_id, action, note=""):
         self.decisions.append((user.role, deliverable_id, action, note))
+        if self.workflow_error:
+            raise WorkflowError(self.workflow_error)
+
+    def set_export_status(self, user, matter_uuid, status):
+        self.export_calls.append((user.role, matter_uuid, status))
         if self.workflow_error:
             raise WorkflowError(self.workflow_error)
 
@@ -257,9 +263,10 @@ def test_matter_detail_shows_code_deliverable_badge_history_and_audit(make_clien
 
 def test_detail_shows_the_progress_bar_steps(make_client):
     body = detail_page(make_client, "bd_lead").text
-    for label in ("AI Draft", "Student", "Team Lead", "Research Commercialization Specialist", "IP Lawyer",
+    for label in ("AI Draft", "Staff Review", "Lead Review", "Commercialization Specialist", "IP Lawyer",
                   "PI", "Campaign Ready"):
         assert label in body, label
+    assert "Research Commercialization" not in body
 
 
 def test_detail_explains_why_dispatch_is_blocked(make_client):
@@ -361,3 +368,65 @@ def test_sensitive_draft_is_refused_without_echoing_it(make_client, repo):
         f"/matters/{MID}/deliverables",
         data={"kind": "commercial_summary", "title": "Canary title", "body": "SSN 123-45-6789"})
     assert r.status_code == 422 and "123-45-6789" not in r.text and "Canary title" not in r.text
+
+
+# ---- UI pass: export status control, waiting-on line, useful home page ---------------------------
+def test_export_control_form_appears_only_for_chris_and_dana(make_client):
+    form = f'action="/matters/{MID}/export-status"'
+    assert form in detail_page(make_client, "commercialization_specialist").text
+    assert form in detail_page(make_client, "ip_lawyer").text
+    for role in ("bd_lead", "bd_student", "pi", "leadership"):
+        assert form not in detail_page(make_client, role).text, role
+
+
+def test_setting_export_status_calls_the_workflow_and_redirects(make_client, repo):
+    repo.export_calls = []
+    r = make_client("ip_lawyer").post(f"/matters/{MID}/export-status", data={"export_status": "clear"})
+    assert r.status_code == 303 and r.headers["location"] == f"/matters/{MID}"
+    assert repo.export_calls == [("ip_lawyer", MID, "clear")]
+
+
+def test_only_chris_and_dana_can_post_export_status(make_client, repo):
+    repo.export_calls = []
+    for role in ("bd_lead", "pi", "bd_student", "it_support"):
+        r = make_client(role).post(f"/matters/{MID}/export-status", data={"export_status": "clear"})
+        assert r.status_code == 403, role
+    assert make_client().post(f"/matters/{MID}/export-status", data={"export_status": "clear"}).status_code == 303
+    assert repo.export_calls == []
+
+
+def test_invalid_export_status_is_rejected_before_the_workflow(make_client, repo):
+    repo.export_calls = []
+    r = make_client("ip_lawyer").post(f"/matters/{MID}/export-status", data={"export_status": "unknown"})
+    assert r.status_code == 422 and repo.export_calls == []
+
+
+def test_export_status_workflow_errors_map_to_http(make_client, repo):
+    repo.export_calls, repo.workflow_error = [], "not_found"
+    r = make_client("ip_lawyer").post(f"/matters/{MID}/export-status", data={"export_status": "clear"})
+    assert r.status_code == 404
+
+
+def test_detail_says_who_the_deliverable_is_waiting_on(make_client):
+    assert "Waiting on: Staff review (BD)" in detail_page(make_client, "bd_lead").text
+
+
+def test_returned_deliverables_are_visibly_flagged(make_client, repo):
+    repo.detail["deliverables"][0]["badge"] = "[AI-Generated Draft] [Unverified] [Returned for Revision]"
+    assert "[Returned for Revision]" in detail_page(make_client, "bd_lead").text
+
+
+def test_home_shows_counts_and_shortcuts_for_the_role(make_client):
+    body = make_client("bd_lead").get("/").text
+    assert "Waiting for your review: 1" in body and "Matters you can see: 1" in body
+    assert 'href="/queue"' in body and 'href="/matters"' in body
+
+
+def test_home_for_pi_has_no_review_queue_count(make_client):
+    body = make_client("pi").get("/").text
+    assert "Waiting for your review" not in body and "Your matters: 1" in body
+
+
+def test_home_for_it_support_shows_no_matter_counts(make_client):
+    body = make_client("it_support").get("/").text
+    assert "Matters you can see" not in body and "Waiting for your review" not in body

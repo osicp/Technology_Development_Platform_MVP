@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Leadership dashboard</h1>
+  <div class="banner warn" role="note"><strong>Mock-up: synthetic sample data.</strong> The charts and the faculty
+    table below are invented to show the intended layout. They are not live numbers. Real counts from this database
+    are in the last card.</div>
+</div>
+
+<div class="card">
+  <h2>Opportunities by faculty</h2>
+  <p class="muted">New commercialization opportunities, by faculty.</p>
+  {{ charts.opportunities }}
+</div>
+
+<div class="card">
+  <h2>Activity by account</h2>
+  <p class="muted">Logged outreach activity, by Salesforce account name.</p>
+  {{ charts.accounts }}
+</div>
+
+<div class="card">
+  <h2>Idle time vs deliverables</h2>
+  <p class="muted">Each dot is one matter. Matters at the right of the chart have been idle longest.</p>
+  {{ charts.scatter }}
+</div>
+
+<div class="card">
+  <h2>Activity report by faculty</h2>
+  <table>
+    <thead><tr><th>Faculty</th><th class="num">New concepts</th><th class="num">Outreach</th><th class="num">Approved deliverables</th><th class="num">In negotiation</th></tr></thead>
+    <tbody>{% for r in faculty_rows %}
+      <tr><td>{{ r.faculty }}</td><td class="num">{{ r.new_concepts }}</td><td class="num">{{ r.outreach }}</td><td class="num">{{ r.approved }}</td><td class="num">{{ r.negotiations }}</td></tr>
+    {% endfor %}</tbody>
+    <tfoot><tr><th scope="row">Total</th><th class="num">{{ faculty_totals.new_concepts }}</th><th class="num">{{ faculty_totals.outreach }}</th><th class="num">{{ faculty_totals.approved }}</th><th class="num">{{ faculty_totals.negotiations }}</th></tr></tfoot>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Live from this database</h2>
+  <p class="muted">Real counts. Export-restricted matters are not included.</p>
+  <table class="facts">
+    <tbody>
+      <tr><th scope="row">Matters in the database</th><td>{{ live.matters_total }}</td></tr>
+      <tr><th scope="row">Deliverables</th><td>{{ live.deliverables_total }}</td></tr>
+      <tr><th scope="row">Contacts cached from Salesforce</th><td>{{ live.contacts_cached }}</td></tr>
+      <tr><th scope="row">Open sync flags</th><td>{{ live.open_flags }}</td></tr>
+    </tbody>
+  </table>
+  {% if live.by_college %}
+  <table>
+    <thead><tr><th>College code</th><th>Faculty</th><th class="num">Matters</th></tr></thead>
+    <tbody>{% for c in live.by_college %}
+      <tr><td>{{ c.college_code }}</td><td>{{ c.name }}</td><td class="num">{{ c.matters }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% else %}<p class="muted">No matters yet.</p>{% endif %}
+</div>
+{% endblock %}

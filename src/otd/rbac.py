@@ -17,10 +17,11 @@ PERMISSIONS = {
     "marketing_student": {"queue.view", "matters.view_all", "deliverable.create"},
     "marketing_lead": {"queue.view", "matters.view_all"},
     "salesforce_specialist": {"matters.view_all", "sync.view", "sync.refresh"},
-    "it_support": {"triage.view"},
-    "commercialization_specialist": {"queue.view", "matters.view_all", "holds.view", "export.set"},
+    "it_support": {"triage.view", "pipelines.view"},
+    "commercialization_specialist": {"queue.view", "matters.view_all", "holds.view", "export.set",
+                                     "pipelines.view"},
     "ip_lawyer": {"queue.view", "matters.view_all", "holds.view", "export.set"},
-    "leadership": {"dashboard.view", "matters.view_all"},
+    "leadership": {"dashboard.view", "matters.view_all", "pipelines.view"},
     "mentor": set(),
 }
 
@@ -32,6 +33,7 @@ PATH_PERMISSIONS = {
     "/holds": "holds.view",
     "/triage": "triage.view",
     "/dashboard": "dashboard.view",
+    "/pipelines": "pipelines.view",
     "/sync": "sync.view",
 }
 
@@ -43,6 +45,7 @@ _NAV = (
     ("Export holds", "/holds", "holds.view"),
     ("Blind triage", "/triage", "triage.view"),
     ("Dashboard", "/dashboard", "dashboard.view"),
+    ("AI pipelines", "/pipelines", "pipelines.view"),
     ("Salesforce sync", "/sync", "sync.view"),
 )
 _NO_ONE = "deny.all"

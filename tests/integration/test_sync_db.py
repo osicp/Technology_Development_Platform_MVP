@@ -260,5 +260,7 @@ def test_dashboard_live_counts_match_the_tables(conn_factory):
     assert after["matters_total"] == sum(c["matters"] for c in after["by_college"])
     assert after["contacts_cached"] == scalar(app, "SELECT COUNT(*) FROM crm_contact")
     assert after["open_flags"] == scalar(app, "SELECT COUNT(*) FROM sync_flag WHERE resolved_at IS NULL")
-    assert after["deliverables_total"] == scalar(app, "SELECT COUNT(*) FROM deliverable")
+    assert after["deliverables_total"] == scalar(
+        app, "SELECT COUNT(*) FROM deliverable d JOIN matter m ON m.matter_uuid = d.matter_uuid "
+             "WHERE m.export_status <> 'restricted'")  # restricted matters stay out of leadership aggregates
     assert all({"college_code", "name", "matters"} == set(c) for c in after["by_college"])

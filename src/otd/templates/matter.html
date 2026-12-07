@@ -6,6 +6,7 @@
   <p class="muted">State: {{ info.lifecycle_state }} · Disclosure declared: {{ info.disclosure_declared }} ·
     Export status: {{ info.export_status }} ·
     Wellspring ID: {% if info.wellspring_id %}{{ info.wellspring_id }}{% else %}Pending Wellspring API Sync{% endif %}</p>
+  <p class="muted"><strong>{{ summary.stage }}</strong> · Waiting on: {{ summary.waiting_on }} · {{ summary.last_action }}</p>
   {% if can_set_export %}
   <form method="post" action="/matters/{{ info.matter_uuid }}/export-status">
     <label for="export_status">Export-control status (Commercialization Specialist and IP Lawyer only)</label>
@@ -16,6 +17,24 @@
     <p><button type="submit">Update export status</button></p>
   </form>
   {% endif %}
+</div>
+
+<div class="card">
+  <h2>Where this matter stands</h2>
+  <ol class="progress" aria-label="Matter progress">
+    {% for label, state in matter_steps %}<li class="{{ state }}"{% if state == "current" %} aria-current="step"{% endif %}>{{ label }}</li>{% endfor %}
+  </ol>
+  <p class="muted">Based on the least advanced deliverable. "Handled by" shows a team role, not a named person.</p>
+</div>
+
+<div class="card">
+  <h2>Required items</h2>
+  <table>
+    <thead><tr><th>Item</th><th>Status</th></tr></thead>
+    <tbody>{% for e in required_items %}
+      <tr><td>{{ e.item }}</td><td><span class="state {{ e.state }}">{{ e.status }}</span></td></tr>
+    {% endfor %}</tbody>
+  </table>
 </div>
 
 {% for d in detail.deliverables %}
@@ -77,6 +96,22 @@
   </form>
 </div>
 {% endif %}
+
+<div class="card">
+  <h2>Documents</h2>
+  <div class="banner warn">Prototype mock-up — nothing is uploaded or stored. In production, uploads by the PI, OTD staff or an authorized collaborator would be scanned for Level 1 data, versioned and audit-logged.</div>
+  <table>
+    <thead><tr><th>Document</th><th>Status</th><th>Add</th></tr></thead>
+    <tbody>
+    {% for slot in doc_slots %}
+      <tr><td>{{ slot }}</td><td><span class="state pending">Not uploaded</span></td>
+          <td><label class="dropzone">Drop file here or choose <input type="file" aria-label="Choose file for {{ slot }}"></label>
+              <ul class="mock-list" aria-live="polite"></ul></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<script src="/static/upload-mock.js"></script>
 
 <div class="card">
   <h2>Audit trail</h2>

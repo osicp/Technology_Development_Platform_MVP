@@ -11,6 +11,7 @@ from typing import Optional
 
 from otd.level1 import scan_fields
 from otd.rbac import can
+from otd.status import build_card
 from otd.review import (TIER_ROLES, WorkflowError, badge, can_view, decide, dispatch_blocked_reasons,
                         statuses_awaiting, team_of_role)
 
@@ -95,10 +96,31 @@ def apply_decision(conn, user, deliverable_id, action, note=""):
 def matters_for(conn, user) -> list:
     with conn.cursor() as cur:
         cur.execute("SELECT matter_uuid, tracking_code, title, lifecycle_state, export_status, "
-                    "disclosure_declared, pathway, wellspring_id, pi_user_id, created_at, last_activity_at "
+                    "disclosure_declared, disclosure_verified_at, pathway, wellspring_id, pi_user_id, created_at, "
+                    "last_activity_at, DATEDIFF(NOW(3), created_at) AS created_idle_days "
                     "FROM matter ORDER BY created_at DESC LIMIT %s", (MAX_LIST,))
-        rows = _dicts(cur)
-    return [r for r in rows if can_view(user.role, user.user_id, r["pi_user_id"], r["export_status"])]
+        rows = [r for r in _dicts(cur)
+                if can_view(user.role, user.user_id, r["pi_user_id"], r["export_status"])]
+        if not rows:
+            return rows
+        ids = [r["matter_uuid"] for r in rows]
+        marks = ", ".join(["%s"] * len(ids))
+        cur.execute(
+            "SELECT d.matter_uuid, d.review_status, d.team, DATEDIFF(NOW(3), d.last_activity_at) AS idle_days, "
+            "COALESCE((SELECT r.reviewer_role FROM review_decision r WHERE r.deliverable_id = d.deliverable_id "
+            "ORDER BY r.decision_id DESC LIMIT 1), cu.role) AS last_actor_role "
+            "FROM deliverable d JOIN app_user cu ON cu.user_id = d.created_by "
+            f"WHERE d.matter_uuid IN ({marks})", ids)
+        deliverables = {}
+        for item in _dicts(cur):
+            deliverables.setdefault(item["matter_uuid"], []).append(item)
+        cur.execute("SELECT matter_uuid, irb_status, mta_dua_needed, export_control_declared "
+                    f"FROM concept_submission WHERE matter_uuid IN ({marks})", ids)
+        submissions = {s["matter_uuid"]: s for s in _dicts(cur)}
+    for row in rows:
+        row["card"] = build_card(row, submissions.get(row["matter_uuid"]),
+                                 deliverables.get(row["matter_uuid"], []), row["created_idle_days"])
+    return rows
 
 
 def queue_for(conn, user) -> list:
@@ -127,14 +149,17 @@ def matter_detail(conn, user, matter_uuid) -> Optional[dict]:
     with conn.cursor() as cur:
         cur.execute("SELECT matter_uuid, tracking_code, title, lifecycle_state, export_status, "
                     "disclosure_declared, disclosure_verified_at, pathway, wellspring_id, pi_user_id, "
-                    "created_at, last_activity_at FROM matter WHERE matter_uuid = %s", (matter_uuid,))
+                    "created_at, last_activity_at, DATEDIFF(NOW(3), created_at) AS created_idle_days "
+                    "FROM matter WHERE matter_uuid = %s", (matter_uuid,))
         found = _dicts(cur)
         if not found or not can_view(user.role, user.user_id, found[0]["pi_user_id"], found[0]["export_status"]):
             return None
         matter = found[0]
-        cur.execute("SELECT deliverable_id, team, kind, title, body, review_status, returned_for_revision, "
-                    "created_at, last_activity_at FROM deliverable WHERE matter_uuid = %s ORDER BY created_at",
-                    (matter_uuid,))
+        cur.execute("SELECT d.deliverable_id, d.team, d.kind, d.title, d.body, d.review_status, "
+                    "d.returned_for_revision, d.created_at, d.last_activity_at, "
+                    "DATEDIFF(NOW(3), d.last_activity_at) AS idle_days, "
+                    "(SELECT u.role FROM app_user u WHERE u.user_id = d.created_by) AS creator_role "
+                    "FROM deliverable d WHERE d.matter_uuid = %s ORDER BY d.created_at", (matter_uuid,))
         deliverables = _dicts(cur)
         for item in deliverables:
             cur.execute("SELECT r.from_status, r.to_status, r.action_type, r.reviewer_role, r.note, r.decided_at, "
@@ -142,6 +167,8 @@ def matter_detail(conn, user, matter_uuid) -> Optional[dict]:
                         "JOIN app_user u ON u.user_id = r.reviewer_user_id "
                         "WHERE r.deliverable_id = %s ORDER BY r.decision_id", (item["deliverable_id"],))
             item["decisions"] = _dicts(cur)
+            item["last_actor_role"] = item["decisions"][-1]["reviewer_role"] if item["decisions"] \
+                else item["creator_role"]
             item["badge"] = badge(item["review_status"], bool(item["returned_for_revision"]))
             item["blocked_reasons"] = dispatch_blocked_reasons(
                 item["review_status"], export_status=matter["export_status"],
@@ -159,7 +186,12 @@ def matter_detail(conn, user, matter_uuid) -> Optional[dict]:
         sql += " ORDER BY a.audit_id DESC LIMIT 50"
         cur.execute(sql, params)
         audit = _dicts(cur)
-    return {"matter": matter, "deliverables": deliverables, "audit": audit}
+        cur.execute("SELECT irb_status, mta_dua_needed, export_control_declared FROM concept_submission "
+                    "WHERE matter_uuid = %s", (matter_uuid,))
+        found_submission = _dicts(cur)
+    return {"matter": matter, "deliverables": deliverables, "audit": audit,
+            "submission": found_submission[0] if found_submission else None,
+            "created_idle_days": matter["created_idle_days"]}
 
 
 EXPORT_CHOICES = ("clear", "restricted")

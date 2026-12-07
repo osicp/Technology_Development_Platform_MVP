@@ -37,6 +37,14 @@
   ol.progress li.done { background:var(--okbg); color:var(--ok); border-color:var(--ok); }
   ol.progress li.current { background:var(--brand); color:#fff; border-color:var(--brand); }
   pre.body { white-space:pre-wrap; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:10px; }
+  .state { padding:2px 8px; border-radius:999px; font-size:13px; border:1px solid var(--line); }
+  .state.ok { background:var(--okbg); color:var(--ok); border-color:var(--ok); }
+  .state.attention { background:var(--errbg); color:var(--err); border-color:var(--err); font-weight:600; }
+  .state.pending { background:var(--warnbg); color:var(--warn); border-color:var(--warn); }
+  .dropzone { display:block; padding:10px; border:2px dashed var(--line); border-radius:8px; text-align:center; color:var(--muted); cursor:pointer; }
+  .dropzone.over { border-color:var(--brand); color:var(--brand); }
+  .dropzone input { display:block; margin:6px auto 0; max-width:100%; }
+  ul.mock-list { margin:6px 0 0; padding-left:18px; font-size:13px; color:var(--muted); }
   code.tracking { font-size:20px; font-weight:700; }
 </style>
 </head>

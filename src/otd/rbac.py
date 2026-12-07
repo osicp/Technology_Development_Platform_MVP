@@ -7,18 +7,19 @@ from __future__ import annotations
 
 from typing import Optional
 
-ROLES = ("pi", "bd_student", "marketing_student", "marketing_lead", "salesforce_specialist",
+ROLES = ("pi", "bd_student", "bd_lead", "marketing_student", "marketing_lead", "salesforce_specialist",
          "it_support", "commercialization_specialist", "ip_lawyer", "leadership", "mentor")
 
 PERMISSIONS = {
     "pi": {"intake.submit", "matters.view_own"},
-    "bd_student": {"queue.view", "matters.view_all"},
-    "marketing_student": {"queue.view", "matters.view_all"},
+    "bd_student": {"queue.view", "matters.view_all", "deliverable.create"},
+    "bd_lead": {"queue.view", "matters.view_all"},
+    "marketing_student": {"queue.view", "matters.view_all", "deliverable.create"},
     "marketing_lead": {"queue.view", "matters.view_all"},
     "salesforce_specialist": {"matters.view_all", "sync.view"},
     "it_support": {"triage.view"},
-    "commercialization_specialist": {"queue.view", "matters.view_all", "holds.view"},
-    "ip_lawyer": {"queue.view", "matters.view_all", "holds.view"},
+    "commercialization_specialist": {"queue.view", "matters.view_all", "holds.view", "export.set"},
+    "ip_lawyer": {"queue.view", "matters.view_all", "holds.view", "export.set"},
     "leadership": {"dashboard.view", "matters.view_all"},
     "mentor": set(),
 }

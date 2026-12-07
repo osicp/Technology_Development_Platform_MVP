@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}{{ info.tracking_code }}{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>{{ info.tracking_code }} · {{ info.title }}</h1>
+  <p class="muted">State: {{ info.lifecycle_state }} · Disclosure declared: {{ info.disclosure_declared }} ·
+    Export status: {{ info.export_status }} ·
+    Wellspring ID: {% if info.wellspring_id %}{{ info.wellspring_id }}{% else %}Pending Wellspring API Sync{% endif %}</p>
+  {% if can_set_export %}
+  <form method="post" action="/matters/{{ info.matter_uuid }}/export-status">
+    <label for="export_status">Export-control status (Commercialization Specialist and IP Lawyer only)</label>
+    <select id="export_status" name="export_status">
+      <option value="clear"{% if info.export_status == "clear" %} selected{% endif %}>clear</option>
+      <option value="restricted"{% if info.export_status == "restricted" %} selected{% endif %}>restricted (hidden from everyone else)</option>
+    </select>
+    <p><button type="submit">Update export status</button></p>
+  </form>
+  {% endif %}
+</div>
+
+{% for d in detail.deliverables %}
+<div class="card">
+  <h2>{{ d.title }} <span class="muted">({{ d.kind }}, {{ d.team }} team)</span></h2>
+  <p><strong>{{ d.badge }}</strong></p>
+  <p><strong>Waiting on: {{ d.waiting_on }}</strong> <span class="muted">· Last activity: {{ d.last_activity_at }}</span></p>
+  <ol class="progress" aria-label="Review progress">
+    {% for label, state in d.progress %}<li class="{{ state }}"{% if state == "current" %} aria-current="step"{% endif %}>{{ label }}</li>{% endfor %}
+  </ol>
+  <pre class="body">{{ d.body }}</pre>
+
+  {% if d.reasons %}
+  <div class="banner warn"><strong>External dispatch and export are blocked:</strong>
+    <ul>{% for r in d.reasons %}<li>{{ r }}</li>{% endfor %}</ul></div>
+  {% else %}
+  <div class="banner ok">External dispatch is allowed for this deliverable.</div>
+  {% endif %}
+
+  {% if d.actions %}
+  <form method="post" action="/deliverables/{{ d.deliverable_id }}/decision">
+    <input type="hidden" name="matter_uuid" value="{{ info.matter_uuid }}">
+    {% if "resubmit" in d.actions %}
+      <button type="submit" name="action" value="resubmit">Resubmit for review</button>
+    {% else %}
+      <label for="note-{{ d.deliverable_id }}">Note (required when returning)</label>
+      <textarea id="note-{{ d.deliverable_id }}" name="note" maxlength="2000"></textarea>
+      <p><button type="submit" name="action" value="approve">Approve and advance</button>
+         <button class="link" type="submit" name="action" value="return">Return for revision</button></p>
+    {% endif %}
+  </form>
+  {% endif %}
+
+  <h2>Review history</h2>
+  {% if d.decisions %}
+  <ul>{% for r in d.decisions %}
+    <li>{{ r.reviewer }} ({{ r.reviewer_role }}): {{ r.action_type }} · {{ r.from_status }} → {{ r.to_status }}{% if r.note %} — {{ r.note }}{% endif %}</li>
+  {% endfor %}</ul>
+  {% else %}<p class="muted">No decisions yet.</p>{% endif %}
+</div>
+{% else %}
+<div class="card"><p class="muted">No deliverables yet.</p></div>
+{% endfor %}
+
+{% if can_draft %}
+<div class="card">
+  <h2>Add a draft deliverable</h2>
+  <p class="muted">Drafts are written by hand (manual mode). The AI drafting adapter is a separate step; either way the draft starts unverified.</p>
+  <form method="post" action="/matters/{{ info.matter_uuid }}/deliverables">
+    <label for="kind">Kind</label>
+    <select id="kind" name="kind">
+      <option value="commercial_summary">Commercial summary</option>
+      <option value="keyword_list">Keyword list</option>
+      <option value="marketing_brief">Marketing brief</option>
+    </select>
+    <label for="title">Title</label><input type="text" id="title" name="title" required maxlength="200">
+    <label for="body">Draft text</label><textarea id="body" name="body" required maxlength="100000"></textarea>
+    <p><button type="submit">Add draft</button></p>
+  </form>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Audit trail</h2>
+  {% if detail.audit %}
+  <ul>{% for a in detail.audit %}
+    <li>{{ a.action_type }} · {{ a.actor or "system" }}{% if a.field_changed %} · {{ a.field_changed }}: {{ a.old_value_masked }} → {{ a.new_value_masked }}{% endif %}</li>
+  {% endfor %}</ul>
+  {% else %}<p class="muted">No audit entries.</p>{% endif %}
+</div>
+{% endblock %}

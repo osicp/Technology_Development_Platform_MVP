@@ -30,3 +30,19 @@ def test_no_reserved_words_used_as_unquoted_column_names():
 
 def test_guard_actually_detects_a_reserved_column():
     assert "last_value" in _column_names("CREATE TABLE t (\n  last_value INT NOT NULL,\n  ok INT\n)")
+
+
+def _enum_values(sql, pattern):
+    match = re.search(pattern, sql, re.S)
+    assert match, pattern
+    return tuple(re.findall(r"'([a-z_]+)'", match.group(1)))
+
+
+def test_review_migration_enums_match_the_python_rules():
+    from otd.rbac import ROLES
+    from otd.review import STATUSES
+    sql = (MIGRATIONS / "0005_review_chain.sql").read_text(encoding="utf-8")
+    assert set(_enum_values(sql, r"MODIFY role ENUM\((.*?)\)")) == set(ROLES)
+    assert _enum_values(sql, r"review_status\s+ENUM\((.*?)\)") == STATUSES
+    assert _enum_values(sql, r"from_status\s+ENUM\((.*?)\)") == STATUSES
+    assert _enum_values(sql, r"to_status\s+ENUM\((.*?)\)") == STATUSES

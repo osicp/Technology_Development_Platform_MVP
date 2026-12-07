@@ -2,19 +2,20 @@
 Chain: AI draft -> Student -> Lead -> Chris -> Dana -> PI -> Campaign Ready; rejections loop back one tier."""
 import pytest
 
-from otd.review import (AI_DRAFT, CAMPAIGN_READY, INITIAL_STATUS, STATUSES, TIER_ROLES, WorkflowError, badge,
-                        can_view, decide, dispatch_blocked_reasons, statuses_awaiting)
+from otd.review import (AI_DRAFT, CAMPAIGN_READY, INITIAL_STATUS, STATUSES, TEAM_ROLES, TIER_ROLES, WorkflowError,
+                        available_actions, badge, can_view, decide, dispatch_blocked_reasons, progress, statuses_awaiting, waiting_on,
+                        team_of_role)
 from otd.rbac import ROLES
 
 CHAIN = ["awaiting_student", "awaiting_lead", "awaiting_chris", "awaiting_dana", "awaiting_pi", CAMPAIGN_READY]
-ROLE_AT = {"awaiting_student": "bd_student", "awaiting_lead": "marketing_lead",
+ROLE_AT = {"awaiting_student": "bd_student", "awaiting_lead": "bd_lead",
            "awaiting_chris": "commercialization_specialist", "awaiting_dana": "ip_lawyer", "awaiting_pi": "pi"}
 PI = "pi-1"
 
 
-def act(status, action, role=None, user_id=PI, pi=PI, export="clear", note=""):
+def act(status, action, role=None, user_id=PI, pi=PI, export="clear", note="", team="bd"):
     return decide(status, action, role=role or ROLE_AT.get(status, "bd_student"), user_id=user_id,
-                  matter_pi_id=pi, matter_export_status=export, note=note)
+                  matter_pi_id=pi, matter_export_status=export, team=team, note=note)
 
 
 def code_of(call):
@@ -61,7 +62,7 @@ def test_approve_is_not_a_return():
 
 @pytest.mark.parametrize("status", list(ROLE_AT))
 def test_only_the_tier_roles_may_act_and_everyone_else_is_forbidden(status):
-    tier_roles = {ROLE_AT[status]} | ({"marketing_student"} if status == "awaiting_student" else set())
+    tier_roles = {ROLE_AT[status]}
     for role in ROLES:
         if role in tier_roles:
             continue
@@ -69,9 +70,41 @@ def test_only_the_tier_roles_may_act_and_everyone_else_is_forbidden(status):
         assert code_of(lambda: act(status, "return", role=role, note="n")) == "forbidden", (status, role)
 
 
-def test_both_student_roles_can_act_at_the_student_tier():
-    for role in ("bd_student", "marketing_student"):
-        assert act("awaiting_student", "approve", role=role).to_status == "awaiting_lead"
+def test_marketing_team_chain_uses_marketing_roles():
+    assert act("awaiting_student", "approve", role="marketing_student", team="marketing").to_status == "awaiting_lead"
+    assert act("awaiting_lead", "approve", role="marketing_lead", team="marketing").to_status == "awaiting_chris"
+    assert act("awaiting_chris", "approve", team="marketing").to_status == "awaiting_dana"
+
+
+def test_each_lead_oversees_only_their_own_team():
+    assert code_of(lambda: act("awaiting_lead", "approve", role="marketing_lead", team="bd")) == "forbidden"
+    assert code_of(lambda: act("awaiting_lead", "approve", role="bd_lead", team="marketing")) == "forbidden"
+    assert code_of(lambda: act("awaiting_lead", "return", role="bd_lead", team="marketing", note="n")) == "forbidden"
+
+
+def test_students_cannot_act_on_the_other_teams_deliverables():
+    assert code_of(lambda: act("awaiting_student", "approve", role="marketing_student", team="bd")) == "forbidden"
+    assert code_of(lambda: act("awaiting_student", "approve", role="bd_student", team="marketing")) == "forbidden"
+
+
+def test_unknown_team_is_rejected():
+    for team in ("sales", "", None):
+        assert code_of(lambda: act("awaiting_lead", "approve", team=team)) == "invalid_team"
+
+
+def test_team_does_not_restrict_chris_dana_or_the_pi():
+    for team in ("bd", "marketing"):
+        assert act("awaiting_chris", "approve", team=team).to_status == "awaiting_dana"
+        assert act("awaiting_dana", "approve", team=team).to_status == "awaiting_pi"
+        assert act("awaiting_pi", "approve", team=team).to_status == CAMPAIGN_READY
+
+
+def test_team_of_role():
+    assert team_of_role("bd_student") == team_of_role("bd_lead") == "bd"
+    assert team_of_role("marketing_student") == team_of_role("marketing_lead") == "marketing"
+    for role in ("pi", "ip_lawyer", "nope", None):
+        assert team_of_role(role) is None
+    assert TEAM_ROLES["bd"] == {"bd_student", "bd_lead"}
 
 
 def test_pi_may_only_act_on_their_own_matter():
@@ -94,8 +127,10 @@ def test_campaign_ready_is_terminal():
 def test_ai_draft_only_accepts_resubmit_by_student_roles():
     t = act(AI_DRAFT, "resubmit", role="bd_student")
     assert (t.to_status, t.action_type) == ("awaiting_student", "deliverable_resubmitted")
-    assert act(AI_DRAFT, "resubmit", role="marketing_student").to_status == "awaiting_student"
-    assert code_of(lambda: act(AI_DRAFT, "resubmit", role="marketing_lead")) == "forbidden"
+    assert act(AI_DRAFT, "resubmit", role="marketing_student", team="marketing").to_status == "awaiting_student"
+    assert code_of(lambda: act(AI_DRAFT, "resubmit", role="marketing_student", team="bd")) == "forbidden"
+    assert code_of(lambda: act(AI_DRAFT, "resubmit", role="bd_lead")) == "forbidden"
+    assert code_of(lambda: act(AI_DRAFT, "resubmit", role="marketing_lead", team="marketing")) == "forbidden"
     for action in ("approve", "return"):
         assert code_of(lambda: act(AI_DRAFT, action, role="bd_student", note="n")) == "invalid_action"
 
@@ -139,7 +174,7 @@ def test_it_support_and_mentor_never_see_deliverables():
 
 
 def test_reviewers_and_leadership_see_unrestricted_matters():
-    for role in ("bd_student", "marketing_student", "marketing_lead", "commercialization_specialist",
+    for role in ("bd_student", "bd_lead", "marketing_student", "marketing_lead", "commercialization_specialist",
                  "ip_lawyer", "leadership", "salesforce_specialist"):
         assert can_view(role, "u", PI, "clear"), role
 
@@ -153,6 +188,7 @@ def test_statuses_awaiting_each_role():
     assert statuses_awaiting("bd_student") == ("ai_draft", "awaiting_student")
     assert statuses_awaiting("marketing_student") == ("ai_draft", "awaiting_student")
     assert statuses_awaiting("marketing_lead") == ("awaiting_lead",)
+    assert statuses_awaiting("bd_lead") == ("awaiting_lead",)
     assert statuses_awaiting("commercialization_specialist") == ("awaiting_chris",)
     assert statuses_awaiting("ip_lawyer") == ("awaiting_dana",)
     assert statuses_awaiting("pi") == ("awaiting_pi",)
@@ -162,6 +198,7 @@ def test_statuses_awaiting_each_role():
 
 def test_tier_roles_mapping_is_consistent():
     assert TIER_ROLES["student"] == {"bd_student", "marketing_student"}
+    assert TIER_ROLES["lead"] == {"bd_lead", "marketing_lead"}
     assert TIER_ROLES["pi"] == {"pi"}
 
 
@@ -208,3 +245,53 @@ def test_post_disclosure_without_verification_is_a_conflict():
 def test_multiple_reasons_are_all_reported():
     assert set(blocked("awaiting_lead", export_status="unknown", disclosure_declared="post_disclosure")) == {
         "not_approved", "export_unverified", "disclosure_conflict"}
+
+
+# ---- UI helpers ---------------------------------------------------------------------------
+def actions(status, role, user_id=PI, export="clear", team="bd"):
+    return available_actions(status, role=role, user_id=user_id, matter_pi_id=PI, matter_export_status=export,
+                             team=team)
+
+
+def test_available_actions_follow_the_same_rules_as_decide():
+    assert actions("awaiting_student", "bd_student") == ["approve", "return"]
+    assert actions("awaiting_lead", "bd_lead") == ["approve", "return"]
+    assert actions(AI_DRAFT, "bd_student") == ["resubmit"]
+    assert actions("awaiting_pi", "pi") == ["approve", "return"]
+
+
+def test_no_actions_when_not_permitted():
+    assert actions("awaiting_student", "marketing_student") == []      # other team
+    assert actions("awaiting_lead", "marketing_lead") == []            # other team
+    assert actions("awaiting_lead", "bd_student") == []                # wrong tier
+    assert actions("awaiting_pi", "pi", user_id="other") == []         # not the owner
+    assert actions("awaiting_student", "bd_student", export="restricted") == []
+    assert actions(CAMPAIGN_READY, "ip_lawyer") == []
+    assert actions("bogus", "bd_student") == [] and actions("awaiting_lead", "nope") == []
+
+
+def test_progress_marks_done_current_and_pending_steps():
+    labels = [label for label, _ in progress("awaiting_lead")]
+    assert labels == ["AI Draft", "Staff Review", "Lead Review", "Commercialization Specialist", "IP Lawyer",
+                      "PI", "Campaign Ready"]
+    assert [state for _, state in progress("awaiting_lead")] == ["done", "done", "current"] + ["pending"] * 4
+    assert [state for _, state in progress(AI_DRAFT)] == ["current"] + ["pending"] * 6
+    assert [state for _, state in progress("awaiting_student")] == ["done", "current"] + ["pending"] * 5
+    assert [state for _, state in progress(CAMPAIGN_READY)] == ["done"] * 7
+
+
+def test_progress_for_unknown_status_is_all_pending():
+    assert [state for _, state in progress("bogus")] == ["pending"] * 7
+
+
+def test_waiting_on_names_who_holds_the_deliverable():
+    assert waiting_on("awaiting_student", "bd") == "Staff review (BD)"
+    assert waiting_on("awaiting_student", "marketing") == "Staff review (Marketing)"
+    assert waiting_on("awaiting_lead", "bd") == "Lead review (BD Lead)"
+    assert waiting_on("awaiting_lead", "marketing") == "Lead review (Marketing Lead)"
+    assert waiting_on("awaiting_chris", "bd") == "Commercialization Specialist"
+    assert waiting_on("awaiting_dana", "marketing") == "IP Lawyer"
+    assert waiting_on("awaiting_pi", "bd") == "PI"
+    assert waiting_on(AI_DRAFT, "bd") == "Revision by staff (returned)"
+    assert waiting_on(CAMPAIGN_READY, "bd") == "Complete"
+    assert waiting_on("bogus", "bd") == "Unknown"

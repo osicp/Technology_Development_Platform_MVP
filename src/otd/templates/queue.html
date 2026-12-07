@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Review queue{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Review queue</h1>
+  <p class="muted">Deliverables waiting for your sign-off. Oldest first.</p>
+  {% if rows %}
+  <table>
+    <thead><tr><th>Deliverable</th><th>Matter</th><th>Team</th><th>Waiting</th><th>Idle days</th></tr></thead>
+    <tbody>
+    {% for d in rows %}
+      <tr><td><a href="/matters/{{ d.matter_uuid }}">{{ d.title }}</a>{% if d.returned_for_revision %} <span class="error">[Returned for Revision]</span>{% endif %}</td>
+          <td>{{ d.tracking_code }}</td><td>{{ d.team }}</td><td>{{ d.review_status }}</td><td>{{ d.idle_days }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">Nothing is waiting for you.</p>{% endif %}
+</div>
+{% endblock %}

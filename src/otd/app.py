@@ -1,6 +1,7 @@
 """FastAPI application factory: demo sign-in, role-based pages, concept intake."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -13,6 +14,7 @@ from otd.config import Settings
 from otd.db import check_database
 from otd.intake import ACCEPTED, BLOCKED
 from otd.rbac import PATH_PERMISSIONS, can, nav_for
+from otd.review import WorkflowError, available_actions, progress, waiting_on
 from otd.repo import MySqlRepo
 from otd.session import sign, verify
 
@@ -20,12 +22,32 @@ COOKIE = "otd_session"
 SESSION_SECONDS = 8 * 3600
 MAX_BODY_BYTES = 1_000_000
 SECTION_NOTES = {
-    "/matters": ("Matters", "The matter list is built in a later slice."),
-    "/queue": ("Review queue", "The review queue is built in a later slice."),
     "/holds": ("Export holds", "Export-control holds are built in a later slice."),
     "/triage": ("Blind triage", "The triage ticket list is built in a later slice."),
     "/dashboard": ("Dashboard", "The status dashboard is built in a later slice."),
     "/sync": ("Salesforce sync", "The read-only Salesforce sync is built in a later slice."),
+}
+UUID_RE = re.compile(r"[0-9a-fA-F-]{36}")
+ACTIONS = ("approve", "return", "resubmit")
+ERROR_STATUS = {"forbidden": 403, "not_owner": 403, "not_found": 404, "note_required": 422, "note_too_long": 422,
+                "invalid": 422, "sensitive_content": 422, "terminal": 409, "invalid_action": 409,
+                "invalid_status": 409}
+ERROR_TEXT = {
+    "forbidden": "Your role may not take this action here.",
+    "not_owner": "Only the PI who owns this matter may sign this step.",
+    "not_found": "That item was not found.",
+    "note_required": "A note is required when returning a deliverable for revision.",
+    "note_too_long": "That note is too long.",
+    "invalid": "Some fields are missing or invalid.",
+    "sensitive_content": "Sensitive data was detected, so nothing was saved. Remove it and try again.",
+    "terminal": "This deliverable is already fully approved.",
+    "invalid_action": "That action is not available at this step.",
+    "invalid_status": "That action is not available at this step.",
+}
+REASON_TEXT = {
+    "not_approved": "Not fully approved by all review tiers",
+    "export_unverified": "Export-control status is not verified clear",
+    "disclosure_conflict": "Disclosure status conflict: no verified filing or Wellspring ID",
 }
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
@@ -105,7 +127,18 @@ def create_app(settings: Settings, db_check: Optional[Callable[[], bool]] = None
     @app.get("/")
     async def home(request: Request):
         user, early = await authorize(request, None)
-        return early or page(user, "home.html", path="/")
+        if early:
+            return early
+        cards = []
+        if can(user.role, "queue.view"):
+            waiting = await run_in_threadpool(repo.get_queue, user)
+            cards.append(f"Waiting for your review: {len(waiting)}")
+        if can(user.role, "matters.view_own") or can(user.role, "matters.view_all"):
+            visible = await run_in_threadpool(repo.list_matters, user)
+            label = "Your matters" if can(user.role, "matters.view_own") else "Matters you can see"
+            cards.append(f"{label}: {len(visible)}")
+        shortcuts = [(label, path) for label, path in nav_for(user.role) if path != "/"]
+        return page(user, "home.html", path="/", cards=cards, shortcuts=shortcuts)
 
     @app.get("/intake")
     async def intake_form(request: Request):
@@ -127,6 +160,97 @@ def create_app(settings: Settings, db_check: Optional[Callable[[], bool]] = None
         if result.status == BLOCKED:  # never echo any submitted value
             return page(user, "intake.html", 422, "/intake", errors={}, blocked=result)
         return page(user, "intake.html", 422, "/intake", errors=dict(result.errors), blocked=None)
+
+    def error_page(user, code, path=""):
+        status = ERROR_STATUS.get(code, 400)
+        return page(user, "error.html", status, path, message=ERROR_TEXT.get(code, "The request could not be completed."))
+
+    @app.get("/matters")
+    async def matters(request: Request):
+        user, early = await authorize(request, PATH_PERMISSIONS["/matters"])
+        if early:
+            return early
+        rows = await run_in_threadpool(repo.list_matters, user)
+        return page(user, "matters.html", path="/matters", rows=rows)
+
+    @app.get("/matters/{matter_uuid}")
+    async def matter(request: Request, matter_uuid: str):
+        user, early = await authorize(request, "matters.view")
+        if early:
+            return early
+        detail = await run_in_threadpool(repo.get_matter_detail, user, matter_uuid) \
+            if UUID_RE.fullmatch(matter_uuid) else None
+        if detail is None:
+            return error_page(user, "not_found", "/matters")
+        info = detail["matter"]
+        for item in detail["deliverables"]:
+            item["actions"] = available_actions(
+                item["review_status"], role=user.role, user_id=user.user_id, matter_pi_id=info["pi_user_id"],
+                matter_export_status=info["export_status"], team=item["team"])
+            item["progress"] = progress(item["review_status"])
+            item["reasons"] = [REASON_TEXT.get(r, r) for r in item["blocked_reasons"]]
+            item["waiting_on"] = waiting_on(item["review_status"], item["team"])
+        return page(user, "matter.html", path="/matters", detail=detail, info=info,
+                    can_draft=can(user.role, "deliverable.create"),
+                    can_set_export=can(user.role, "export.set"))
+
+    @app.post("/matters/{matter_uuid}/export-status")
+    async def export_status(request: Request, matter_uuid: str):
+        user, early = await authorize(request, "export.set")
+        if early:
+            return early
+        if not UUID_RE.fullmatch(matter_uuid):
+            return error_page(user, "not_found", "/matters")
+        form = await request.form()
+        status = form.get("export_status")
+        if status not in ("clear", "restricted"):
+            return error_page(user, "invalid", "/matters")
+        try:
+            await run_in_threadpool(repo.set_export_status, user, matter_uuid, status)
+        except WorkflowError as exc:
+            return error_page(user, exc.code, "/matters")
+        return RedirectResponse(f"/matters/{matter_uuid}", status_code=303)
+
+    @app.post("/matters/{matter_uuid}/deliverables")
+    async def add_deliverable(request: Request, matter_uuid: str):
+        user, early = await authorize(request, "deliverable.create")
+        if early:
+            return early
+        if not UUID_RE.fullmatch(matter_uuid):
+            return error_page(user, "not_found", "/matters")
+        form = await request.form()
+        values = {k: v for k, v in form.items() if isinstance(v, str)}
+        try:
+            await run_in_threadpool(repo.create_deliverable, user, matter_uuid, values.get("kind", ""),
+                                    values.get("title", ""), values.get("body", ""))
+        except WorkflowError as exc:  # never echo the submitted text
+            return error_page(user, exc.code, "/matters")
+        return RedirectResponse(f"/matters/{matter_uuid}", status_code=303)
+
+    @app.post("/deliverables/{deliverable_id}/decision")
+    async def decision(request: Request, deliverable_id: str):
+        user, early = await authorize(request, "matters.view")
+        if early:
+            return early
+        form = await request.form()
+        values = {k: v for k, v in form.items() if isinstance(v, str)}
+        action = values.get("action", "")
+        if action not in ACTIONS:
+            return error_page(user, "invalid")
+        try:
+            await run_in_threadpool(repo.apply_decision, user, deliverable_id, action, values.get("note", ""))
+        except WorkflowError as exc:
+            return error_page(user, exc.code, "/matters")
+        target = values.get("matter_uuid", "")
+        return RedirectResponse(f"/matters/{target}" if UUID_RE.fullmatch(target) else "/matters", status_code=303)
+
+    @app.get("/queue")
+    async def queue(request: Request):
+        user, early = await authorize(request, PATH_PERMISSIONS["/queue"])
+        if early:
+            return early
+        rows = await run_in_threadpool(repo.get_queue, user)
+        return page(user, "queue.html", path="/queue", rows=rows)
 
     def _section(path: str):
         heading, note = SECTION_NOTES[path]

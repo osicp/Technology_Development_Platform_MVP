@@ -1,12 +1,10 @@
 # Documentation index
 
-Planned contents (added as the project progresses):
+| File | What it is |
+|---|---|
+| `requirements-traceability.md` | Problem -> requirement -> implementation -> test evidence, with status and deviations |
+| `demo.md` | Run path and demo script: normal and exception paths with expected results |
+| `ai-assistance.md` | Where AI helped, what was rejected or revised, and how it was validated |
+| `backlog.md` | The original Day-0 plan, kept for comparison with what was built |
 
-- `requirements-traceability.md`: problem -> requirement -> design -> code -> test
-- `adr/`: short architecture decision records
-- `architecture/`: diagrams and the planned-vs-implemented change log
-- `validation/`: test evidence and observed behavior
-- `ai-assistance.md`: material AI assistance, rejected or revised outputs
-
-Public documentation refers to roles (for example "IP Lawyer", "Research
-Commercialization Specialist"), not individual staff names.
+Public documentation refers to roles (for example "IP Lawyer", "Research Commercialization Specialist"), not individual staff names.

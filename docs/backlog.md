@@ -1,4 +1,4 @@
-# Backlog (DRAFT, Day 0)
+# Backlog (original Day-0 plan, kept for comparison; see requirements-traceability.md for what was built)
 
 Each item is built test-first: write the failing test, make it pass, refactor. Order is by day.
 

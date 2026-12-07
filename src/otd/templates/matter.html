@@ -1,12 +1,23 @@
 {% extends "base.html" %}
 {% block title %}{{ info.tracking_code }}{% endblock %}
+{% block mainclass %}wide{% endblock %}
 {% block content %}
+<div class="matter-layout">
+<aside class="matter-left">
 <div class="card">
   <h1>{{ info.tracking_code }} · {{ info.title }}</h1>
-  <p class="muted">State: {{ info.lifecycle_state }} · Disclosure declared: {{ info.disclosure_declared }} ·
-    Export status: {{ info.export_status }} ·
-    Wellspring ID: {% if info.wellspring_id %}{{ info.wellspring_id }}{% else %}Pending Wellspring API Sync{% endif %}</p>
-  <p class="muted"><strong>{{ summary.stage }}</strong> · Waiting on: {{ summary.waiting_on }} · {{ summary.last_action }}</p>
+  <table class="facts">
+    <tbody>
+      <tr><th scope="row">Tracking code</th><td>{{ info.tracking_code }}</td></tr>
+      <tr><th scope="row">Title</th><td>{{ info.title }}</td></tr>
+      <tr><th scope="row">Description</th><td>{% if detail.submission and detail.submission.solution_brief %}{{ detail.submission.solution_brief|truncate(160) }}{% else %}No description provided{% endif %}</td></tr>
+      <tr><th scope="row">Waiting on</th><td>{{ summary.waiting_on }}</td></tr>
+      <tr><th scope="row">Last action</th><td>{{ summary.last_action|replace("Last action: ", "") }}</td></tr>
+      <tr><th scope="row">Disclosure</th><td>{% if info.disclosure_declared == "post_disclosure" %}Post-disclosure{% else %}Pre-disclosure{% endif %}</td></tr>
+      <tr><th scope="row">Export status</th><td>{{ info.export_status|capitalize }}</td></tr>
+      <tr><th scope="row">Wellspring ID</th><td>{% if info.wellspring_id %}{{ info.wellspring_id }}{% else %}Pending Wellspring API Sync{% endif %}</td></tr>
+    </tbody>
+  </table>
   {% if can_set_export %}
   <form method="post" action="/matters/{{ info.matter_uuid }}/export-status">
     <label for="export_status">Export-control status (Commercialization Specialist and IP Lawyer only)</label>
@@ -20,13 +31,15 @@
 </div>
 
 <div class="card">
-  <h2>Where this matter stands</h2>
-  <ol class="progress" aria-label="Matter progress">
-    {% for label, state in matter_steps %}<li class="{{ state }}"{% if state == "current" %} aria-current="step"{% endif %}>{{ label }}</li>{% endfor %}
+  <h2>Progress</h2>
+  <ol class="steps" aria-label="Matter progress">
+    {% for label, state in matter_steps %}<li class="step {{ state }}"{% if state == "current" %} aria-current="step"{% endif %}><span class="label">{{ label }}</span><span class="state-text">{{ state|capitalize }}</span></li>{% endfor %}
   </ol>
   <p class="muted">Based on the least advanced deliverable. "Handled by" shows a team role, not a named person.</p>
 </div>
 
+</aside>
+<div class="matter-main">
 <div class="card">
   <h2>Required items</h2>
   <table>
@@ -113,6 +126,8 @@
 </div>
 <script src="/static/upload-mock.js"></script>
 
+</div>
+<aside class="matter-right">
 <div class="card">
   <h2>Audit trail</h2>
   {% if detail.audit %}
@@ -120,5 +135,7 @@
     <li>{{ a.action_type }} · {{ a.actor or "system" }}{% if a.field_changed %} · {{ a.field_changed }}: {{ a.old_value_masked }} → {{ a.new_value_masked }}{% endif %}</li>
   {% endfor %}</ul>
   {% else %}<p class="muted">No audit entries.</p>{% endif %}
+</div>
+</aside>
 </div>
 {% endblock %}

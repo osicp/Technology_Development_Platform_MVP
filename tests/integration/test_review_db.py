@@ -298,6 +298,7 @@ def test_matter_rows_carry_a_status_card_and_details_carry_submission_data(conn_
     assert card["last_action"] == "Last action: BD staff, today" and card["attention"] >= 1
     detail = matter_detail(app, user("bd_lead"), mid)
     assert detail["submission"]["irb_status"] == "not_started"
+    assert detail["submission"]["solution_brief"]
     item = detail["deliverables"][0]
     assert item["last_actor_role"] == "bd_student" and item["idle_days"] == 0
     assert isinstance(detail["created_idle_days"], int)

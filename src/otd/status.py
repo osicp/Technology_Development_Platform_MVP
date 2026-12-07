@@ -109,7 +109,25 @@ def attention_count(items) -> int:
     return sum(1 for entry in items if entry["state"] == "attention")
 
 
+PI_ITEMS = ("IRB status", "MTA/DUA", "Export-control declaration")  # the PI supplies these
+
+
+def pi_needs(items) -> list:
+    """Short lines for what only the PI can resolve. Items OTD resolves (verification, export review) are left out."""
+    needs = []
+    for entry in items:
+        if entry["state"] != "attention":
+            continue
+        if entry["item"] in PI_ITEMS:
+            needs.append(f"{entry['item']}: {entry['status']}")
+        elif entry["item"] == "Awaiting PI sign-off":
+            needs.append(entry["status"].replace("PI sign-off", "your sign-off"))
+    return needs
+
+
 def build_card(info, submission, deliverables, created_idle_days=0) -> dict:
     card = summarize(deliverables, created_idle_days)
-    card["attention"] = attention_count(checklist(info, submission, deliverables))
+    items = checklist(info, submission, deliverables)
+    card["attention"] = attention_count(items)
+    card["needs"] = pi_needs(items)
     return card

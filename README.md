@@ -40,9 +40,9 @@ A modular monolith: one Python web process, one MySQL server, and two optional o
 
 ![How the platform works, from idea to campaign](docs/architecture.png)
 
-*Tags show build status: Partial = some parts built, Designed = documented only, Mock-up = screen with sample data.*
+*Orange arrows are loops back for changes. Dashed boxes (steps 5 and 6) are designed but not built. Tags show build status: Partial = some parts built, Designed = documented only, Mock-up = screen with sample data.*
 
-In plain terms: a researcher shares an idea, an automatic check refuses private data, students draft marketing text (an optional AI helper can offer a first draft), five people review it in order, and sending stays locked until the checks are clear. Salesforce and Wellspring are only read. Technical modules: FastAPI app (`src/otd`), MySQL 8.4 with three least-privilege users, and the mock Salesforce service on port 8081.
+In plain terms: a researcher shares an idea, an automatic check refuses private data, and students draft marketing text (an optional AI helper can offer a first draft). In the running prototype the draft then goes through a five-step review chain (Student, Lead, Research Commercialization Specialist, IP Lawyer, PI), and any step can send it back with a note. Sending stays locked until the checks are clear. Salesforce and Wellspring are only read. The standalone yes/no disclosure gate for the IP Lawyer and the licensing-or-spin-out choice are the intended next steps and are not built yet. Technical modules: FastAPI app (`src/otd`), MySQL 8.4 with three least-privilege users, and the mock Salesforce service on port 8081.
 
 Design decisions worth knowing before reading the code:
 
@@ -208,7 +208,7 @@ This is an educational prototype. Do not use it with real data.
 - `otd_vault` exists with its own role but holds no records. *Export holds* and *Blind triage* are placeholder pages; blind tickets are saved but there is no list screen.
 - Document upload is a screen mock-up that stays in the browser.
 
-**Designed or mock-up only**: duplicate screening, 14-day stall and IRB timers, lexical and semantic search, CSV export, marketing pipeline view, BD tracker with Red/Yellow/Green, telemetry, mentor portal with TOTP, e-mail and Qualtrics intake, staff assignment to campaigns.
+**Designed or mock-up only**: the one-click disclosure gate for the IP Lawyer and the licensing-or-spin-out choice (steps 5 and 6 of the diagram), duplicate screening, 14-day stall and IRB timers, lexical and semantic search, CSV export, marketing pipeline view, BD tracker with Red/Yellow/Green, telemetry, mentor portal with TOTP, e-mail and Qualtrics intake, staff assignment to campaigns.
 
 **Evidence limits**: no load test, no usability study, and the stakeholder discovery behind the requirements is summarized in the report, not reproduced here.
 

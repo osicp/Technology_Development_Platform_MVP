@@ -13,6 +13,8 @@ from starlette.concurrency import run_in_threadpool
 
 from otd.ai import KINDS as AI_KINDS
 from otd.config import Settings
+from otd.dashboard import sample_dashboard
+from otd.pipelines import PIPELINES, STATUSES
 from otd.db import check_database
 from otd.intake import ACCEPTED, BLOCKED
 from otd.rbac import PATH_PERMISSIONS, can, nav_for
@@ -28,7 +30,6 @@ MAX_BODY_BYTES = 1_000_000
 SECTION_NOTES = {
     "/holds": ("Export holds", "Export-control holds are built in a later slice."),
     "/triage": ("Blind triage", "The triage ticket list is built in a later slice."),
-    "/dashboard": ("Dashboard", "The status dashboard is built in a later slice."),
 }
 MAX_NEEDS = 5
 REASON_CODES = ("budget_exhausted", "already_running", "not_configured", "unauthorized", "http_error", "unreachable",
@@ -291,6 +292,19 @@ def create_app(settings: Settings, db_check: Optional[Callable[[], bool]] = None
             return early
         rows = await run_in_threadpool(repo.get_queue, user)
         return page(user, "queue.html", path="/queue", rows=rows)
+
+    @app.get("/dashboard")
+    async def dashboard(request: Request):
+        user, early = await authorize(request, PATH_PERMISSIONS["/dashboard"])
+        if early:
+            return early
+        live = await run_in_threadpool(repo.get_dashboard, user)
+        return page(user, "dashboard.html", path="/dashboard", live=live, **sample_dashboard())
+
+    @app.get("/pipelines")
+    async def pipelines(request: Request):
+        user, early = await authorize(request, PATH_PERMISSIONS["/pipelines"])
+        return early or page(user, "pipelines.html", path="/pipelines", pipelines=PIPELINES, statuses=STATUSES)
 
     SYNC_RESULTS = {"ok": "Sync finished. The numbers below are up to date."}
 

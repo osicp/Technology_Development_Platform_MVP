@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
+from otd.dashboard import live_counts
 from otd.db import connect
 from otd.intake import ConceptUser, SubmissionResult, process_submission
 from otd.tracking import OTHER
@@ -84,6 +85,9 @@ class MySqlRepo:
 
     def create_deliverable(self, user, matter_uuid, kind, title, body):
         return self._run(create_deliverable, user, matter_uuid, kind, title, body)
+
+    def get_dashboard(self, user):
+        return self._run(live_counts)
 
     def get_sync_status(self, user):
         return self._run(sync_status, self._settings)

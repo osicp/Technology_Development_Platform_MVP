@@ -38,6 +38,13 @@ def test_review_queue_excludes_pi_it_support_and_leadership():
                        "commercialization_specialist", "ip_lawyer"}
 
 
+def test_dashboard_is_for_leadership_the_ip_lawyer_and_the_commercialization_specialist():
+    holders = {"leadership", "ip_lawyer", "commercialization_specialist"}
+    assert {r for r in ALL_ROLES if can(r, "dashboard.view")} == holders
+    for role in holders:
+        assert ("Dashboard", "/dashboard") in nav_for(role)
+
+
 def test_leadership_sees_the_dashboard_and_nothing_operational():
     assert can("leadership", "dashboard.view")
     assert not any(can("leadership", p) for p in ("intake.submit", "queue.view", "holds.view", "triage.view"))
@@ -88,3 +95,14 @@ def test_only_the_salesforce_specialist_may_refresh_the_sync():
     assert can("salesforce_specialist", "sync.refresh")
     assert [r for r in ROLES if can(r, "sync.refresh")] == ["salesforce_specialist"]
     assert not can("not_a_role", "sync.refresh")
+
+
+# ---- slice 12: AI pipelines overview ----------------------------------------------------------
+def test_pipelines_view_is_for_leadership_it_support_and_the_commercialization_specialist():
+    from otd.rbac import PATH_PERMISSIONS, ROLES, can, nav_for
+    allowed = [r for r in ROLES if can(r, "pipelines.view")]
+    assert allowed == ["it_support", "commercialization_specialist", "leadership"]
+    assert PATH_PERMISSIONS["/pipelines"] == "pipelines.view"
+    for role in allowed:
+        assert ("AI pipelines", "/pipelines") in nav_for(role)
+    assert ("AI pipelines", "/pipelines") not in nav_for("pi")

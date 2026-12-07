@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}AI pipelines{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>AI pipelines</h1>
+  <p class="muted">The five pipelines in the architecture package, and how much of each exists in this prototype.
+    Statuses are deliberately conservative.</p>
+</div>
+{% for p in pipelines %}
+<div class="card">
+  <h2>Pipeline {{ p.number }} — {{ p.name }} <span class="badge {{ p.status }}">{{ statuses[p.status] }}</span></h2>
+  <p>{{ p.purpose }}</p>
+  <h3>Built in this prototype</h3>
+  <ul>{% for item in p.built %}<li>{{ item }}</li>{% endfor %}</ul>
+  <h3>Not built</h3>
+  <ul>{% for item in p.not_built %}<li>{{ item }}</li>{% endfor %}</ul>
+  <p class="muted">Requirements: {{ p.requirements|join(", ") }}</p>
+</div>
+{% endfor %}
+{% endblock %}

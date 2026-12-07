@@ -248,6 +248,6 @@ def generate_ai_deliverable(conn, user, matter_uuid, kind, settings, transport=N
         raise WorkflowError("invalid")
     result = generate_draft(settings, kind, dict(zip(AI_FIELDS, row[2:])), transport)
     if result.mode != "real":
-        raise WorkflowError("ai_manual")
+        raise WorkflowError("ai_manual", detail=result.detail)
     return create_deliverable(conn, user, matter_uuid, kind, result.title, result.body,
                               extra_audit="ai_draft_generated")

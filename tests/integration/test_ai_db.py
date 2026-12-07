@@ -98,3 +98,12 @@ def test_restricted_matters_are_invisible_to_staff_so_no_draft_is_made(conn_fact
     assert code_of(lambda: generate_ai_deliverable(app, user("bd_student"), mid, "commercial_summary",
                                                    real(settings), t)) == "not_found"
     assert t.payloads == []
+
+
+def test_manual_mode_error_carries_a_readable_reason(conn_factory, settings):
+    app = conn_factory("app")
+    mid = make_matter(app)
+    with pytest.raises(WorkflowError) as exc:
+        generate_ai_deliverable(app, user("bd_student"), mid, "keyword_list", replace(settings, ai_mode="manual"),
+                                Transport())
+    assert exc.value.code == "ai_manual" and "off" in exc.value.detail.lower()

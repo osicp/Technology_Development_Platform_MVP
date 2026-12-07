@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Mapping
+from urllib.parse import urlparse
 
 PLACEHOLDER = "change-me"
 _REQUIRED = (
@@ -36,6 +37,37 @@ def _int(env: Mapping[str, str], name: str, default: int, minimum: int = 1) -> i
     return value
 
 
+AI_PROVIDERS = ("anthropic", "openai")
+
+
+def _ai_provider_settings(env: Mapping[str, str]) -> dict:
+    """Resolve the AI provider and its model, key and URL.
+
+    AI_PROVIDER picks 'anthropic' or 'openai' (OpenAI-compatible chat completions). Each provider reads its own
+    AI_<PROVIDER>_API_KEY / _MODEL / _API_URL, falling back to the generic AI_API_KEY / AI_MODEL / AI_API_URL, so
+    both blocks can sit in .env and one line switches between them. With no AI_PROVIDER, a URL implies 'openai'.
+    The URL must be https so a key is never sent in clear text.
+    """
+    def pick(name: str, prefix: str) -> str:
+        return (env.get(f"AI_{prefix}_{name}") or env.get(f"AI_{name}") or "").strip()
+
+    provider = (env.get("AI_PROVIDER") or "").strip().lower()
+    if provider and provider not in AI_PROVIDERS:
+        raise ConfigError(f"AI_PROVIDER must be one of {AI_PROVIDERS}, got {provider!r}")
+    if not provider:
+        provider = "openai" if pick("API_URL", "OPENAI") else "anthropic"
+    prefix = provider.upper()
+    url = ""
+    if provider == "openai":
+        url = pick("API_URL", "OPENAI")
+        name = "AI_OPENAI_API_URL" if env.get("AI_OPENAI_API_URL") else "AI_API_URL"
+        if not url:
+            raise ConfigError("AI_OPENAI_API_URL (or AI_API_URL) is required when AI_PROVIDER=openai")
+        if not (url.startswith("https://") and urlparse(url).netloc):
+            raise ConfigError(f"{name} must be an https:// URL, got {url!r}")
+    return {"provider": provider, "model": pick("MODEL", prefix), "key": pick("API_KEY", prefix), "url": url}
+
+
 @dataclass(frozen=True)
 class Settings:
     mysql_host: str
@@ -49,7 +81,9 @@ class Settings:
     sync_manual_cooldown_seconds: int
     ai_mode: str
     ai_attestation_verified: bool
+    ai_provider: str
     ai_model: str
+    ai_api_url: str
     sfdc_mock_url: str
     # Secrets are excluded from repr so they never reach logs.
     _db_users: dict = field(repr=False)
@@ -66,6 +100,7 @@ class Settings:
         if placeholders:
             raise ConfigError("Replace placeholder values for: " + ", ".join(placeholders))
 
+        provider = _ai_provider_settings(env)
         ai_mode = env.get("AI_MODE", "manual")
         if ai_mode not in ("manual", "real"):
             raise ConfigError(f"AI_MODE must be 'manual' or 'real', got {ai_mode!r}")
@@ -82,7 +117,9 @@ class Settings:
             sync_manual_cooldown_seconds=_int(env, "SYNC_MANUAL_COOLDOWN_SECONDS", 120),
             ai_mode=ai_mode,
             ai_attestation_verified=env.get("AI_ATTESTATION_VERIFIED", "false").lower() == "true",
-            ai_model=env.get("AI_MODEL", ""),
+            ai_provider=provider["provider"],
+            ai_model=provider["model"],
+            ai_api_url=provider["url"],
             sfdc_mock_url=env.get("SFDC_MOCK_URL", "http://localhost:8081"),
             _db_users={**{r: env[f"DB_{r.upper()}_USER"] for r in _DB_ROLES}, "admin": "root"},
             _db_passwords={
@@ -90,7 +127,7 @@ class Settings:
                 "admin": env.get("MYSQL_ROOT_PASSWORD", ""),
             },
             _app_secret=env["APP_SECRET"],
-            _ai_api_key=env.get("AI_API_KEY", ""),
+            _ai_api_key=provider["key"],
         )
 
     @property

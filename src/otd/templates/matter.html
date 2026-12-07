@@ -94,8 +94,23 @@
 
 {% if can_draft %}
 <div class="card">
+  <h2>Generate an AI draft</h2>
+  <p class="muted">Uses only the project description fields (never the inventor bio). The result is saved as an
+    unverified AI draft that still needs every review step. If AI drafting is off, write the draft by hand below.</p>
+  <form method="post" action="/matters/{{ info.matter_uuid }}/ai-draft">
+    <label for="ai-kind">Kind</label>
+    <select id="ai-kind" name="kind">
+      <option value="commercial_summary">Commercial summary</option>
+      <option value="keyword_list">Keyword list</option>
+      <option value="marketing_brief">Marketing brief</option>
+    </select>
+    <p><button type="submit">Generate AI draft</button></p>
+  </form>
+</div>
+
+<div class="card">
   <h2>Add a draft deliverable</h2>
-  <p class="muted">Drafts are written by hand (manual mode). The AI drafting adapter is a separate step; either way the draft starts unverified.</p>
+  <p class="muted">Write a draft by hand (manual mode). Either way the draft starts unverified.</p>
   <form method="post" action="/matters/{{ info.matter_uuid }}/deliverables">
     <label for="kind">Kind</label>
     <select id="kind" name="kind">

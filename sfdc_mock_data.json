@@ -1,0 +1,40 @@
+{
+  "contacts": [
+    {
+      "salesforce_id": "003SYN0001",
+      "name": "Alex Rivera",
+      "email": "alex.rivera@synthetic-utilities.invalid",
+      "account_name": "Synthetic Utilities Co."
+    },
+    {
+      "salesforce_id": "003SYN0002",
+      "name": "Jordan Lee",
+      "email": "jordan.lee@synthetic-labs.invalid",
+      "account_name": "Synthetic Labs Inc."
+    },
+    {
+      "salesforce_id": "003SYN0003",
+      "name": "Sam Patel",
+      "email": "sam.patel@synthetic-schools.invalid",
+      "account_name": "Synthetic School District"
+    },
+    {
+      "salesforce_id": "003SYN0004",
+      "name": "Casey Morgan",
+      "email": "casey.morgan@synthetic-labs.invalid",
+      "account_name": "Notes: SSN 123-45-6789 on file"
+    }
+  ],
+  "disclosures": [
+    {
+      "salesforce_id": "a01SYN0001",
+      "tracking_code": "2099-ENGR-0042",
+      "wellspring_id": "WS-2099-0042"
+    },
+    {
+      "salesforce_id": "a01SYN0002",
+      "tracking_code": "2026-ENGR-0004",
+      "wellspring_id": "WS-2026-0001"
+    }
+  ]
+}

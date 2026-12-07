@@ -1,0 +1,32 @@
+"""Static guards for the SQL migration files (no database needed)."""
+import re
+from pathlib import Path
+
+MIGRATIONS = Path(__file__).resolve().parents[2] / "db" / "migrations"
+
+# MySQL 8 reserved words that are easy to use by accident as column names.
+RESERVED = {"last_value", "rank", "row_number", "groups", "system", "function", "lead", "lag",
+            "first_value", "nth_value", "ntile", "over", "window", "cume_dist", "dense_rank",
+            "percent_rank", "empty", "except", "of", "array", "json_table", "lateral", "member"}
+
+
+def _column_names(sql):
+    names = []
+    for line in sql.splitlines():
+        m = re.match(r"^\s{2}`?([a-z_][a-z0-9_]*)`?\s+(?:[A-Z]+\b)", line)
+        if m and m.group(1) not in {"primary", "unique", "key", "constraint", "index", "foreign", "check"}:
+            names.append(m.group(1))
+    return names
+
+
+def test_no_reserved_words_used_as_unquoted_column_names():
+    offenders = []
+    for path in sorted(MIGRATIONS.glob("*.sql")):
+        for name in _column_names(path.read_text(encoding="utf-8")):
+            if name in RESERVED:
+                offenders.append(f"{path.name}: {name}")
+    assert not offenders, offenders
+
+
+def test_guard_actually_detects_a_reserved_column():
+    assert "last_value" in _column_names("CREATE TABLE t (\n  last_value INT NOT NULL,\n  ok INT\n)")

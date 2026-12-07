@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}OTD Platform{% endblock %} · OTD Work Management (prototype)</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1b2430; --muted:#5b6675; --line:#d9dee5; --brand:#0b3d91; --warn:#8a4b00; --warnbg:#fff4e0; --err:#a40e26; --errbg:#fdecef; --ok:#0b6b3a; --okbg:#e6f6ec; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12161c; --card:#1b212a; --ink:#e8ecf1; --muted:#9aa6b5; --line:#2e3744; --brand:#7aa7ff; --warn:#ffcf8a; --warnbg:#3a2c12; --err:#ff9aa9; --errbg:#3a1820; --ok:#8be0b0; --okbg:#12301f; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--card); border-bottom:1px solid var(--line); padding:12px 16px; display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
+  header .brand { font-weight:700; color:var(--brand); }
+  nav { display:flex; flex-wrap:wrap; gap:4px; }
+  nav a { padding:6px 12px; border-radius:6px; text-decoration:none; color:var(--ink); border:1px solid transparent; }
+  nav a:hover, nav a:focus { border-color:var(--line); }
+  nav a[aria-current="page"] { background:var(--brand); color:#fff; }
+  .who { color:var(--muted); font-size:14px; display:flex; gap:8px; align-items:center; }
+  main { max-width:880px; margin:24px auto; padding:0 16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:20px; margin-bottom:16px; }
+  h1 { font-size:22px; margin:0 0 12px; } h2 { font-size:17px; margin:16px 0 8px; }
+  label { display:block; font-weight:600; margin:14px 0 4px; }
+  textarea, input[type=text], select { width:100%; padding:8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); font:inherit; }
+  textarea { min-height:90px; }
+  button { padding:8px 14px; border-radius:6px; border:1px solid var(--brand); background:var(--brand); color:#fff; font:inherit; cursor:pointer; }
+  button.link { background:none; color:var(--brand); border-color:var(--line); }
+  .banner { padding:12px 14px; border-radius:8px; margin-bottom:14px; border:1px solid var(--line); }
+  .banner.warn { background:var(--warnbg); color:var(--warn); }
+  .banner.err { background:var(--errbg); color:var(--err); }
+  .banner.ok { background:var(--okbg); color:var(--ok); }
+  .error { color:var(--err); font-size:14px; }
+  .muted { color:var(--muted); }
+  .users form { display:inline-block; margin:4px 4px 4px 0; }
+  code.tracking { font-size:20px; font-weight:700; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">OTD Work Management · prototype</span>
+  {% if user %}
+  <nav aria-label="Main">
+    {% for label, path in nav %}<a href="{{ path }}"{% if path == current_path %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+  </nav>
+  <div class="who">{{ user.display_name }} ({{ user.role }})
+    <form method="post" action="/logout"><button class="link" type="submit">Sign out</button></form>
+  </div>
+  {% endif %}
+</header>
+<main>
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

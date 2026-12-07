@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Submit concept{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Submit a concept</h1>
+  <div class="banner warn"><strong>Warning:</strong> any public disclosure (a publication, conference talk, public demo or sale) before a patent filing may forfeit patent rights. Declare honestly below; OTD verifies the declaration.</div>
+  <div class="banner warn">Do not enter Social Security, payment card, passport, health record or bank account numbers. A submission containing them is rejected and nothing you typed is stored.</div>
+  {% if blocked %}
+  <div class="banner err" role="alert">
+    <strong>This submission could not be accepted.</strong> Sensitive data was detected in: {{ blocked.fields|join(", ") }}.
+    Nothing you typed was stored. Reference: <code>{{ blocked.incident_id }}</code>.
+    Remove the sensitive information and submit again.
+  </div>
+  {% endif %}
+  <form method="post" action="/intake">
+    {% macro text(name, label, big=True) %}
+      <label for="{{ name }}">{{ label }}</label>
+      {% if big %}<textarea id="{{ name }}" name="{{ name }}" required maxlength="20000"></textarea>
+      {% else %}<input type="text" id="{{ name }}" name="{{ name }}" required maxlength="200">{% endif %}
+      {% if errors and errors.get(name) %}<span class="error" id="error-{{ name }}">{{ name }}: {{ errors[name] }}</span>{% endif %}
+    {% endmacro %}
+    {{ text("title", "Title", False) }}
+    {{ text("inventor_bio", "Inventor biography") }}
+    {{ text("problem_statement", "Problem statement") }}
+    {{ text("solution_brief", "Solution brief") }}
+    {{ text("technical_description", "Technical description") }}
+    {{ text("rd_steps", "R&D steps") }}
+    {{ text("competitive_advantage", "Competitive advantage") }}
+    {{ text("target_markets", "Target markets") }}
+
+    <label for="disclosure_declared">Public disclosure status</label>
+    <select id="disclosure_declared" name="disclosure_declared" required>
+      <option value="pre_disclosure">Not publicly disclosed yet (pre-disclosure)</option>
+      <option value="post_disclosure">Already publicly disclosed (post-disclosure)</option>
+    </select>
+    {% if errors and errors.get("disclosure_declared") %}<span class="error">{{ errors["disclosure_declared"] }}</span>{% endif %}
+
+    <label for="irb_status">IRB status</label>
+    <select id="irb_status" name="irb_status">
+      {% for v in ["unknown", "not_started", "in_progress", "approved", "not_applicable"] %}<option value="{{ v }}">{{ v }}</option>{% endfor %}
+    </select>
+    <label for="mta_dua_needed">MTA/DUA needed</label>
+    <select id="mta_dua_needed" name="mta_dua_needed">
+      {% for v in ["unknown", "yes", "no"] %}<option value="{{ v }}">{{ v }}</option>{% endfor %}
+    </select>
+    <label for="export_control_declared">Export control concerns</label>
+    <select id="export_control_declared" name="export_control_declared">
+      {% for v in ["unknown", "yes", "no"] %}<option value="{{ v }}">{{ v }}</option>{% endfor %}
+    </select>
+    <p><button type="submit">Submit concept</button></p>
+  </form>
+</div>
+{% endblock %}

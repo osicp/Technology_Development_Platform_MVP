@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Home{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Welcome, {{ user.display_name }}</h1>
+  <p class="muted">Signed in as <strong>{{ user.role }}</strong>. The tabs above show only what this role may use; the server enforces the same rules on every page.</p>
+</div>
+{% endblock %}

@@ -1,0 +1,10 @@
+[project]
+name = "otd-platform"
+version = "0.1.0"
+description = "Work management and automation platform prototype for university technology transfer"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+markers = ["integration: needs a running MySQL (docker compose up -d)"]

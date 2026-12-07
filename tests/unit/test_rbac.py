@@ -80,3 +80,11 @@ def test_only_student_roles_may_add_draft_deliverables():
 
 def test_only_chris_and_dana_may_set_export_status():
     assert {r for r in ALL_ROLES if can(r, "export.set")} == {"commercialization_specialist", "ip_lawyer"}
+
+
+# ---- slice 11c: manual Salesforce refresh -----------------------------------------------------
+def test_only_the_salesforce_specialist_may_refresh_the_sync():
+    from otd.rbac import ROLES, can
+    assert can("salesforce_specialist", "sync.refresh")
+    assert [r for r in ROLES if can(r, "sync.refresh")] == ["salesforce_specialist"]
+    assert not can("not_a_role", "sync.refresh")

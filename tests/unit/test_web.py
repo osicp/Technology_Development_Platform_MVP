@@ -12,6 +12,7 @@ from otd.intake import ACCEPTED, BLOCKED, INVALID, SubmissionResult  # noqa: E40
 from otd.rbac import PATH_PERMISSIONS, ROLES, can, nav_for  # noqa: E402
 from otd.repo import User  # noqa: E402
 from otd.review import WorkflowError, decide  # noqa: E402,F401
+from otd.sync import SyncResult  # noqa: E402
 
 ENV = {"DB_APP_USER": "a", "DB_APP_PASSWORD": "pa", "DB_SYNC_USER": "s", "DB_SYNC_PASSWORD": "ps",
        "DB_VAULT_USER": "v", "DB_VAULT_PASSWORD": "pv", "APP_SECRET": "x-secret"}
@@ -31,6 +32,15 @@ class FakeRepo:
         self.users["xss"] = User("xss", "<script>alert(1)</script>", "pi", "ENGR", "x@example.invalid")
         self.calls, self.decisions, self.created, self.workflow_error = [], [], [], None
         self.export_calls, self.ai_calls, self.workflow_detail = [], [], ""
+        self.refresh_calls = []
+        self.refresh_result = SyncResult("ok", calls=2, matters_updated=1, contacts_cached=3, flags=2)
+        self.sync_status = {"enabled": True, "budget": 25000, "calls_today": 4, "contacts_cached": 3,
+            "last_run": {"trigger_type": "manual", "status": "ok", "reason": None, "started_at": "2026-12-06 12:00:00",
+                         "calls_made": 2, "matters_updated": 1, "contacts_cached": 3, "flags_raised": 2},
+            "flags": [{"sf_id": "003SYN0004", "object_type": "contact", "reason": "level1_data",
+                       "first_seen_at": "2026-12-06 12:00:00"},
+                      {"sf_id": "a01SYN0009", "object_type": "disclosure", "reason": "no_matching_matter",
+                       "first_seen_at": "2026-12-06 12:00:00"}]}
         self.result = SubmissionResult(status=ACCEPTED, tracking_code="2099-ENGR-0001", matter_uuid="m")
         self.matters = [{"matter_uuid": MID, "tracking_code": "2099-ENGR-0042", "title": "Synthetic water sensor",
                          "lifecycle_state": "concept_submitted", "export_status": "unknown",
@@ -94,6 +104,13 @@ class FakeRepo:
         if self.workflow_error:
             raise WorkflowError(self.workflow_error)
         return "new-deliverable"
+
+    def get_sync_status(self, user):
+        return self.sync_status
+
+    def refresh_sync(self, user):
+        self.refresh_calls.append(user.role)
+        return self.refresh_result
 
     def generate_ai_draft(self, user, matter_uuid, kind):
         self.ai_calls.append((user.role, matter_uuid, kind))
@@ -667,3 +684,64 @@ def test_the_reason_is_escaped_and_other_errors_have_no_detail_suffix(make_clien
     repo.workflow_error, repo.workflow_detail = "forbidden", "should not appear"
     body = make_client("bd_student").post(f"/matters/{MID}/ai-draft", data={"kind": "keyword_list"}).text
     assert "should not appear" not in body
+
+
+# ---- slice 11c: Salesforce sync page ----------------------------------------------------------
+def test_sync_page_shows_last_run_budget_and_flags_by_salesforce_id(make_client):
+    body = make_client("salesforce_specialist").get("/sync").text
+    for text in ("Last run", "manual", "4 of 25000", "Contacts cached", "003SYN0004", "a01SYN0009",
+                 "discarded", "No matter here has that tracking code"):
+        assert text in body, text
+    assert "Pending Wellspring API Sync" not in body
+
+
+def test_sync_page_has_a_refresh_button_with_a_cooldown_note(make_client):
+    body = make_client("salesforce_specialist").get("/sync").text
+    assert 'action="/sync/refresh"' in body and "Refresh now" in body and "2 minutes" in body
+
+
+def test_sync_page_handles_no_runs_no_flags_and_no_credential(make_client, repo):
+    repo.sync_status.update(last_run=None, flags=[], enabled=False)
+    body = make_client("salesforce_specialist").get("/sync").text
+    assert "No sync has run yet" in body and "No open flags" in body and "not configured" in body.lower()
+    assert 'action="/sync/refresh"' not in body
+
+
+def test_sync_page_escapes_unexpected_values(make_client, repo):
+    repo.sync_status["flags"][0].update(sf_id="<script>x()</script>", reason="<b>new</b>")
+    body = make_client("salesforce_specialist").get("/sync").text
+    assert "<script>x()" not in body and "<b>new</b>" not in body
+
+
+def test_sync_page_is_closed_to_other_roles(make_client):
+    for role in ("pi", "bd_student", "bd_lead", "it_support", "leadership", "mentor"):
+        assert make_client(role).get("/sync").status_code == 403, role
+
+
+def test_refresh_runs_the_sync_as_the_specialist_and_redirects_with_a_result(make_client, repo):
+    r = make_client("salesforce_specialist").post("/sync/refresh")
+    assert r.status_code == 303 and r.headers["location"] == "/sync?r=ok"
+    assert repo.refresh_calls == ["salesforce_specialist"]
+
+
+def test_refresh_reports_the_cooldown_wait_and_other_refusals(make_client, repo):
+    repo.refresh_result = SyncResult("refused", "cooldown", retry_after=30)
+    r = make_client("salesforce_specialist").post("/sync/refresh")
+    assert r.headers["location"] == "/sync?r=cooldown&wait=30"
+    repo.refresh_result = SyncResult("failed", "unreachable")
+    assert make_client("salesforce_specialist").post("/sync/refresh").headers["location"] == "/sync?r=unreachable"
+
+
+def test_only_the_specialist_may_refresh(make_client, repo):
+    for role in ("pi", "bd_lead", "commercialization_specialist", "it_support"):
+        assert make_client(role).post("/sync/refresh").status_code == 403, role
+    assert repo.refresh_calls == []
+
+
+def test_sync_page_shows_the_result_message_and_ignores_junk(make_client):
+    client = make_client("salesforce_specialist")
+    assert "Wait 30 seconds" in client.get("/sync?r=cooldown&wait=30").text
+    assert "Sync finished" in client.get("/sync?r=ok").text
+    body = client.get("/sync?r=<script>x()</script>&wait=abc").text
+    assert "<script>x()" not in body and "Sync finished" not in body
+    assert "Wait" not in client.get("/sync?r=cooldown&wait=abc").text.split("Last run")[0]

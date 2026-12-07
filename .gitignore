@@ -236,3 +236,6 @@ backups/
 # Real environment settings (use .env.example as the template)
 .env.*
 !.env.example
+
+# Demo data file edited by the mock Salesforce command line
+sfdc_mock_data.json

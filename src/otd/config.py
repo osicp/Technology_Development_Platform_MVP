@@ -37,6 +37,13 @@ def _int(env: Mapping[str, str], name: str, default: int, minimum: int = 1) -> i
     return value
 
 
+def _http_url(env: Mapping[str, str], name: str, default: str) -> str:
+    value = (env.get(name) or default).strip()
+    if not (value.startswith(("http://", "https://")) and urlparse(value).netloc):
+        raise ConfigError(f"{name} must be an http(s) URL, got {value!r}")
+    return value
+
+
 AI_PROVIDERS = ("anthropic", "openai")
 
 
@@ -90,6 +97,7 @@ class Settings:
     _db_passwords: dict = field(repr=False)
     _app_secret: str = field(repr=False)
     _ai_api_key: str = field(repr=False)
+    _sfdc_token: str = field(repr=False)
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> "Settings":
@@ -120,7 +128,7 @@ class Settings:
             ai_provider=provider["provider"],
             ai_model=provider["model"],
             ai_api_url=provider["url"],
-            sfdc_mock_url=env.get("SFDC_MOCK_URL", "http://localhost:8081"),
+            sfdc_mock_url=_http_url(env, "SFDC_MOCK_URL", "http://localhost:8081"),
             _db_users={**{r: env[f"DB_{r.upper()}_USER"] for r in _DB_ROLES}, "admin": "root"},
             _db_passwords={
                 **{r: env[f"DB_{r.upper()}_PASSWORD"] for r in _DB_ROLES},
@@ -128,6 +136,7 @@ class Settings:
             },
             _app_secret=env["APP_SECRET"],
             _ai_api_key=provider["key"],
+            _sfdc_token=(env.get("SFDC_API_TOKEN") or "").strip(),
         )
 
     @property
@@ -140,6 +149,15 @@ class Settings:
     @property
     def app_secret(self) -> str:
         return self._app_secret
+
+    @property
+    def sfdc_api_token(self) -> str:
+        return self._sfdc_token
+
+    @property
+    def sync_enabled(self) -> bool:
+        """Salesforce sync runs only with a read-only credential configured (fail closed)."""
+        return bool(self._sfdc_token)
 
     @property
     def ai_api_key(self) -> str:

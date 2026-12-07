@@ -7,6 +7,7 @@ from typing import Optional
 from otd.db import connect
 from otd.intake import ConceptUser, SubmissionResult, process_submission
 from otd.tracking import OTHER
+from otd.sync import refresh, sync_status
 from otd.workflow import (apply_decision, create_deliverable, generate_ai_deliverable, matter_detail, matters_for,
                           queue_for, set_export_status)
 
@@ -83,6 +84,12 @@ class MySqlRepo:
 
     def create_deliverable(self, user, matter_uuid, kind, title, body):
         return self._run(create_deliverable, user, matter_uuid, kind, title, body)
+
+    def get_sync_status(self, user):
+        return self._run(sync_status, self._settings)
+
+    def refresh_sync(self, user):
+        return refresh(self._settings, "manual", actor_user_id=user.user_id)
 
     def generate_ai_draft(self, user, matter_uuid, kind):
         return self._run(generate_ai_deliverable, user, matter_uuid, kind, self._settings)
